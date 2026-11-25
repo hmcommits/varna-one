@@ -18,17 +18,30 @@ const DEFAULT_BRAND_LOGO =
 
 function sanitizeStoreLogo(data: StoreState): StoreState {
   if (!data) return data
-  const currentLogo = data.settings?.logoUrl || ''
+  let cleaned = { ...data }
+  const currentLogo = cleaned.settings?.logoUrl || ''
   if (!currentLogo || OLD_LOGOS.some((old) => currentLogo.includes(old))) {
-    return {
-      ...data,
+    cleaned = {
+      ...cleaned,
       settings: {
-        ...data.settings,
+        ...cleaned.settings,
         logoUrl: DEFAULT_BRAND_LOGO,
       },
     }
   }
-  return data
+  if (cleaned.categories && Array.isArray(cleaned.categories)) {
+    cleaned.categories = cleaned.categories.map((c) => ({
+      ...c,
+      title: typeof c.title === 'string' ? c.title.trim() : c.title,
+    }))
+  }
+  if (cleaned.products && Array.isArray(cleaned.products)) {
+    cleaned.products = cleaned.products.map((p) => ({
+      ...p,
+      category: typeof p.category === 'string' ? p.category.trim() : p.category,
+    }))
+  }
+  return cleaned
 }
 
 export interface ActiveViewingProduct {

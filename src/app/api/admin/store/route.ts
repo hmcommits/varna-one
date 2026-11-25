@@ -130,6 +130,20 @@ export async function GET(req: Request) {
       }
     }
 
+    // Ensure category titles and product categories are trimmed of accidental whitespace
+    if (storeData?.categories && Array.isArray(storeData.categories)) {
+      storeData.categories = storeData.categories.map((c: any) => ({
+        ...c,
+        title: typeof c.title === 'string' ? c.title.trim() : c.title,
+      }))
+    }
+    if (storeData?.products && Array.isArray(storeData.products)) {
+      storeData.products = storeData.products.map((p: any) => ({
+        ...p,
+        category: typeof p.category === 'string' ? p.category.trim() : p.category,
+      }))
+    }
+
     // Sanitize: strip passcode from public storefront responses
     const responseData = isAdmin ? storeData : sanitizeForPublic(storeData)
 
@@ -192,6 +206,20 @@ export async function POST(req: Request) {
 
     const body: StoreState = await req.json()
     body.lastUpdated = new Date().toISOString()
+
+    // Ensure category titles and product categories are cleanly trimmed before persisting
+    if (body.categories && Array.isArray(body.categories)) {
+      body.categories = body.categories.map((c) => ({
+        ...c,
+        title: typeof c.title === 'string' ? c.title.trim() : c.title,
+      }))
+    }
+    if (body.products && Array.isArray(body.products)) {
+      body.products = body.products.map((p) => ({
+        ...p,
+        category: typeof p.category === 'string' ? p.category.trim() : p.category,
+      }))
+    }
 
     let savedToMongo = false
 

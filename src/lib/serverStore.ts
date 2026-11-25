@@ -8,12 +8,34 @@ const LOCAL_STORE_FILE = path.join(process.cwd(), 'src', 'data', 'store.json')
 
 export function getSiteUrl(): string {
   if (process.env.NEXT_PUBLIC_SITE_URL) {
-    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')
+    let url = process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')
+    if (url === 'https://varnaclothingin.in' || url === 'http://varnaclothingin.in') {
+      url = 'https://www.varnaclothingin.in'
+    }
+    return url
   }
   if (process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL.replace(/\/$/, '')}`
   }
   return 'https://www.varnaclothingin.in'
+}
+
+function sanitizeServerStore(data: StoreState): StoreState {
+  if (!data) return data
+  const cleaned = { ...data }
+  if (cleaned.categories && Array.isArray(cleaned.categories)) {
+    cleaned.categories = cleaned.categories.map((c) => ({
+      ...c,
+      title: typeof c.title === 'string' ? c.title.trim() : c.title,
+    }))
+  }
+  if (cleaned.products && Array.isArray(cleaned.products)) {
+    cleaned.products = cleaned.products.map((p) => ({
+      ...p,
+      category: typeof p.category === 'string' ? p.category.trim() : p.category,
+    }))
+  }
+  return cleaned
 }
 
 function readLocalStore(): StoreState | null {
@@ -34,7 +56,7 @@ export async function getStoreDataForServer(): Promise<StoreState> {
     if (db) {
       const config = await db.collection('config').findOne({ _id: 'store_config' as any })
       if (config) {
-        return config as unknown as StoreState
+        return sanitizeServerStore(config as unknown as StoreState)
       }
     }
   } catch {
@@ -42,9 +64,9 @@ export async function getStoreDataForServer(): Promise<StoreState> {
   }
 
   const local = readLocalStore()
-  if (local) return local
+  if (local) return sanitizeServerStore(local)
 
-  return defaultStoreData
+  return sanitizeServerStore(defaultStoreData)
 }
 
 export async function getAllProducts(): Promise<Product[]> {

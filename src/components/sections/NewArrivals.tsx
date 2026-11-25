@@ -57,30 +57,50 @@ export default function NewArrivals() {
 
   const products: Product[] = activeStore.products || []
 
-  // Dynamic filter buttons from active store plus core filters
+  // Strictly ONLY active categories from the admin panel (visible !== false)
+  const activeCategories = (activeStore.categories || [])
+    .filter((c) => c.visible !== false)
+    .map((c) => c.title.trim())
+    .filter(Boolean)
+
+  const activeCategoryLowerSet = new Set(activeCategories.map((c) => c.toLowerCase()))
+
   const categoryTitles = Array.from(
     new Set([
       'All',
       'Men',
       'Women',
-      ...((activeStore.categories || [])
-        .filter((c) => c.visible !== false)
-        .map((c) => {
-          if (c.title.includes('T-Shirt')) return 'T-Shirts'
-          if (c.title.includes('Shirt')) return 'Shirts'
-          if (c.title.includes('Jeans')) return 'Jeans'
-          if (c.title.includes('Dress')) return 'Dresses'
-          if (c.title.includes('Top')) return 'Tops'
-          if (c.title.includes('Co-ord')) return 'Co-ord Sets'
-          return c.title
-        })),
-      'Shirts',
-      'T-Shirts',
-      'Jeans',
+      ...activeCategories,
     ])
   )
 
+  // Reset filter to 'All' if active filter was deleted or marked hidden in admin panel
+  useEffect(() => {
+    if (
+      catalogFilter !== 'All' &&
+      catalogFilter !== 'Men' &&
+      catalogFilter !== 'Women' &&
+      catalogFilter !== 'Sale' &&
+      activeCategories.length > 0 &&
+      !activeCategories.some((c) => c.toLowerCase() === catalogFilter.toLowerCase().trim())
+    ) {
+      setCatalogFilter('All')
+    }
+  }, [catalogFilter, activeCategories, setCatalogFilter])
+
   const filteredProducts = products.filter((p) => {
+    // 0. Only show products in the storefront grid if their category is active in the admin panel
+    if (activeCategories.length > 0) {
+      const pCat = (p.category || '').toLowerCase().trim()
+      const isProductCategoryActive =
+        activeCategoryLowerSet.has(pCat) ||
+        activeCategories.some((act) => {
+          const aLow = act.toLowerCase()
+          return pCat === aLow || pCat.includes(aLow) || aLow.includes(pCat)
+        })
+      if (!isProductCategoryActive) return false
+    }
+
     // 1. Live Search Query filter
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim()
@@ -98,11 +118,11 @@ export default function NewArrivals() {
     if (catalogFilter === 'Women') return p.gender === 'Women' || p.gender === 'Unisex'
     if (catalogFilter === 'Sale') return p.originalPrice > p.price || p.badge === 'Flash Sale'
 
-    // Match category
-    return (
-      p.category?.toLowerCase() === catalogFilter.toLowerCase() ||
-      p.category?.toLowerCase().includes(catalogFilter.toLowerCase())
-    )
+    // Match category (case-insensitive & trimmed, bidirectional matching)
+    const pCat = (p.category || '').toLowerCase().trim()
+    const targetCat = catalogFilter.toLowerCase().trim()
+
+    return pCat === targetCat || pCat.includes(targetCat) || targetCat.includes(pCat)
   })
 
   const scroll = (dir: 'left' | 'right') => {

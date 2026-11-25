@@ -4,8 +4,16 @@ import { getSiteUrl, getStoreDataForServer } from '@/lib/serverStore'
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl()
   const store = await getStoreDataForServer()
-  const products = store.products || []
   const categories = (store.categories || []).filter((c) => c.visible !== false)
+  const activeCategorySet = new Set(categories.map((c) => c.title.trim().toLowerCase()))
+  const products = (store.products || []).filter((p) => {
+    if (activeCategorySet.size === 0) return true
+    const pCat = (p.category || '').trim().toLowerCase()
+    return (
+      activeCategorySet.has(pCat) ||
+      Array.from(activeCategorySet).some((act) => pCat === act || pCat.includes(act) || act.includes(pCat))
+    )
+  })
 
   const now = new Date()
 

@@ -50,7 +50,8 @@ export default function CategoriesModule({
   // Save category (new or edit)
   const handleSaveCategory = () => {
     if (!editingCategory) return
-    if (!editingCategory.title.trim()) {
+    const trimmedTitle = editingCategory.title.trim()
+    if (!trimmedTitle) {
       alert('Please enter a category title.')
       return
     }
@@ -59,14 +60,20 @@ export default function CategoriesModule({
       return
     }
 
+    const cleanedCategory = {
+      ...editingCategory,
+      title: trimmedTitle,
+      subtitle: (editingCategory.subtitle || '').trim(),
+    }
+
     updateDraft((prev) => {
       const existing = prev.categories || []
-      const index = existing.findIndex((c) => c.id === editingCategory.id)
+      const index = existing.findIndex((c) => c.id === cleanedCategory.id)
       let nextList: CategoryItem[]
       if (index >= 0) {
-        nextList = existing.map((c) => (c.id === editingCategory.id ? editingCategory : c))
+        nextList = existing.map((c) => (c.id === cleanedCategory.id ? cleanedCategory : c))
       } else {
-        nextList = [...existing, editingCategory]
+        nextList = [...existing, cleanedCategory]
       }
       return { ...prev, categories: nextList }
     })

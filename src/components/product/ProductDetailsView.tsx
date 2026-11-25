@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -378,6 +378,32 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
     colorHex: selectedColor?.hex || '#1c3624',
   }
   const currentImage = galleryImages[safeImageIndex] || galleryImages[0] || fallbackImg
+
+  // People Also Buy (strictly from active store categories set in admin panel)
+  const relatedProducts = useMemo(() => {
+    const activeCatSet = new Set(
+      (activeStore.categories || [])
+        .filter((c) => c.visible !== false)
+        .map((c) => c.title.trim().toLowerCase())
+        .filter(Boolean)
+    )
+
+    return (activeStore.products || [])
+      .filter((p) => {
+        if (p.id === product.id) return false
+        if (activeCatSet.size > 0) {
+          const pCat = (p.category || '').trim().toLowerCase()
+          return (
+            activeCatSet.has(pCat) ||
+            Array.from(activeCatSet).some(
+              (act) => pCat === act || pCat.includes(act) || act.includes(pCat)
+            )
+          )
+        }
+        return true
+      })
+      .slice(0, 3)
+  }, [activeStore.products, activeStore.categories, product.id])
 
   // Shimmer skeleton during initial store load
   if (isLoading) {
@@ -1250,7 +1276,7 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
         </section>
 
         {/* PEOPLE ALSO BUY SECTION */}
-        {activeStore.products?.filter((p) => p.id !== product.id).length > 0 ? (
+        {relatedProducts.length > 0 ? (
           <section className="mt-14 sm:mt-20 pt-10 border-t border-[#e8d5b7]/60">
             <div className="flex items-end justify-between mb-6">
               <div>
@@ -1264,58 +1290,55 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {activeStore.products
-                .filter((p) => p.id !== product.id)
-                .slice(0, 3)
-                .map((p) => (
-                  <div
-                    key={p.id}
-                    onClick={() => {
-                      if (typeof window !== 'undefined') {
-                        window.location.href = `/products/${p.id}`
-                      } else {
-                        router.push(`/products/${p.id}`)
+              {relatedProducts.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => {
+                    if (typeof window !== 'undefined') {
+                      window.location.href = `/products/${p.id}`
+                    } else {
+                      router.push(`/products/${p.id}`)
+                    }
+                  }}
+                  className="bg-white rounded-2xl p-3.5 border border-[#e8d5b7]/60 hover:border-[#1a2e1a] flex items-center gap-3.5 shadow-xs hover:shadow-md transition-all group cursor-pointer select-none active:scale-98"
+                  title={`View ${p.name}`}
+                >
+                  <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#f0ece4] shrink-0 block">
+                    <Image
+                      src={
+                        p.colors?.[0]?.image ||
+                        'https://res.cloudinary.com/o6jv6xte/image/upload/v1793532655/varna_store/products/linen-shirt-terracotta.webp'
                       }
-                    }}
-                    className="bg-white rounded-2xl p-3.5 border border-[#e8d5b7]/60 hover:border-[#1a2e1a] flex items-center gap-3.5 shadow-xs hover:shadow-md transition-all group cursor-pointer select-none active:scale-98"
-                    title={`View ${p.name}`}
-                  >
-                    <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#f0ece4] shrink-0 block">
-                      <Image
-                        src={
-                          p.colors?.[0]?.image ||
-                          'https://res.cloudinary.com/o6jv6xte/image/upload/v1793532655/varna_store/products/linen-shirt-terracotta.webp'
-                        }
-                        alt={p.name}
-                        fill
-                        sizes="64px"
-                        className="object-cover object-top group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[10px] text-[#c4a675] font-bold uppercase tracking-wider block truncate">
-                        {p.category}
+                      alt={p.name}
+                      fill
+                      sizes="64px"
+                      className="object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="text-[10px] text-[#c4a675] font-bold uppercase tracking-wider block truncate">
+                      {p.category}
+                    </span>
+                    <h4 className="font-display text-xs sm:text-sm font-bold text-[#1a1a1a] group-hover:text-[#1a2e1a] transition-colors truncate block">
+                      {p.name}
+                    </h4>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="text-xs font-bold text-[#1a1a1a]">
+                        ₹{p.price.toLocaleString('en-IN')}
                       </span>
-                      <h4 className="font-display text-xs sm:text-sm font-bold text-[#1a1a1a] group-hover:text-[#1a2e1a] transition-colors truncate block">
-                        {p.name}
-                      </h4>
-                      <div className="flex items-baseline gap-1.5 mt-0.5">
-                        <span className="text-xs font-bold text-[#1a1a1a]">
-                          ₹{p.price.toLocaleString('en-IN')}
+                      {p.originalPrice > p.price && (
+                        <span className="text-[10px] text-[#8a7d6e] line-through">
+                          ₹{p.originalPrice.toLocaleString('en-IN')}
                         </span>
-                        {p.originalPrice > p.price && (
-                          <span className="text-[10px] text-[#8a7d6e] line-through">
-                            ₹{p.originalPrice.toLocaleString('en-IN')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 mt-1 text-[11px] text-[#1a2e1a] font-bold group-hover:translate-x-0.5 transition-transform">
-                        <span>View Style &amp; Select Size</span>
-                        <span>→</span>
-                      </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 mt-1 text-[11px] text-[#1a2e1a] font-bold group-hover:translate-x-0.5 transition-transform">
+                      <span>View Style &amp; Select Size</span>
+                      <span>→</span>
                     </div>
                   </div>
-                ))}
+                </div>
+              ))}
             </div>
           </section>
         ) : (
