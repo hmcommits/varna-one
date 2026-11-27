@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { HexColorPicker } from 'react-colorful'
 import { useStore } from '@/context/StoreContext'
 import { Product, ProductColor, CustomizationOption } from '@/types/store'
+import { areCategoriesMatching } from '@/lib/categoryUtils'
 import {
   Plus,
   Trash2,
@@ -157,7 +158,7 @@ export default function ProductsModule({
   const products = draft.products || []
   const filteredProducts = products.filter((p) => {
     if (activeCategoryFilter === 'All') return true
-    return p.category === activeCategoryFilter
+    return areCategoriesMatching(p.category, activeCategoryFilter)
   })
 
   // ----------------------------------------------------

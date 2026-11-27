@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import Image from 'next/image'
 import { useStore } from '@/context/StoreContext'
 import { CategoryItem } from '@/types/store'
+import { areCategoriesMatching } from '@/lib/categoryUtils'
 import {
   Plus,
   Eye,
@@ -70,12 +71,24 @@ export default function CategoriesModule({
       const existing = prev.categories || []
       const index = existing.findIndex((c) => c.id === cleanedCategory.id)
       let nextList: CategoryItem[]
+      let nextProducts = prev.products || []
       if (index >= 0) {
+        const oldTitle = existing[index].title.trim()
+        const newTitle = cleanedCategory.title
         nextList = existing.map((c) => (c.id === cleanedCategory.id ? cleanedCategory : c))
+        // Cascade rename or spelling correction to all products assigned to this category
+        if (oldTitle && oldTitle !== newTitle) {
+          nextProducts = nextProducts.map((p) => {
+            if (p.category && areCategoriesMatching(p.category, oldTitle)) {
+              return { ...p, category: newTitle }
+            }
+            return p
+          })
+        }
       } else {
         nextList = [...existing, cleanedCategory]
       }
-      return { ...prev, categories: nextList }
+      return { ...prev, categories: nextList, products: nextProducts }
     })
     setEditingCategory(null)
     setIsCreating(false)

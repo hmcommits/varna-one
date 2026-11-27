@@ -1,18 +1,14 @@
 import { MetadataRoute } from 'next'
 import { getSiteUrl, getStoreDataForServer } from '@/lib/serverStore'
+import { isProductInActiveCategories } from '@/lib/categoryUtils'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl()
   const store = await getStoreDataForServer()
   const categories = (store.categories || []).filter((c) => c.visible !== false)
-  const activeCategorySet = new Set(categories.map((c) => c.title.trim().toLowerCase()))
+  const activeCategoryTitles = categories.map((c) => c.title.trim()).filter(Boolean)
   const products = (store.products || []).filter((p) => {
-    if (activeCategorySet.size === 0) return true
-    const pCat = (p.category || '').trim().toLowerCase()
-    return (
-      activeCategorySet.has(pCat) ||
-      Array.from(activeCategorySet).some((act) => pCat === act || pCat.includes(act) || act.includes(pCat))
-    )
+    return isProductInActiveCategories(p.category, activeCategoryTitles)
   })
 
   const now = new Date()

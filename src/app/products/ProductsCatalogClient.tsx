@@ -13,6 +13,7 @@ import {
   Package,
 } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
+import { areCategoriesMatching, isProductInActiveCategories } from '@/lib/categoryUtils'
 import { useStore } from '@/context/StoreContext'
 import { Product } from '@/types/store'
 
@@ -52,7 +53,7 @@ function ProductCatalogContent() {
     if (
       selectedCategory !== 'All' &&
       definedCategories.length > 0 &&
-      !definedCategories.some((c) => c.toLowerCase() === selectedCategory.toLowerCase().trim())
+      !definedCategories.some((c) => areCategoriesMatching(c, selectedCategory))
     ) {
       setSelectedCategory('All')
     }
@@ -68,21 +69,10 @@ function ProductCatalogContent() {
       .map((c) => c.title.trim())
       .filter(Boolean)
 
-    const activeCategoryLowerSet = new Set(definedCategories.map((c) => c.toLowerCase()))
-
     // Filter products that belong to active categories
     const visibleProducts =
       definedCategories.length > 0
-        ? products.filter((p) => {
-            const pCat = (p.category || '').toLowerCase().trim()
-            return (
-              activeCategoryLowerSet.has(pCat) ||
-              definedCategories.some((act) => {
-                const aLow = act.toLowerCase()
-                return pCat === aLow || pCat.includes(aLow) || aLow.includes(pCat)
-              })
-            )
-          })
+        ? products.filter((p) => isProductInActiveCategories(p.category, definedCategories))
         : products
 
     // Add 'All' first
@@ -90,12 +80,7 @@ function ProductCatalogContent() {
 
     for (const cat of definedCategories) {
       // Count matching products
-      const count = visibleProducts.filter((p) => {
-        const pCat = (p.category || '').toLowerCase().trim()
-        const cLow = cat.toLowerCase().trim()
-        return pCat === cLow || pCat.includes(cLow) || cLow.includes(pCat)
-      }).length
-
+      const count = visibleProducts.filter((p) => areCategoriesMatching(p.category, cat)).length
       list.push({ name: cat, count })
     }
 
@@ -108,28 +93,16 @@ function ProductCatalogContent() {
       .filter((c) => c.visible !== false)
       .map((c) => c.title.trim())
       .filter(Boolean)
-    const activeCategoryLowerSet = new Set(definedCategories.map((c) => c.toLowerCase()))
 
     let result = products.filter((p) => {
       // 0. Only show products in the storefront grid if their category is active in the admin panel
       if (definedCategories.length > 0) {
-        const pCat = (p.category || '').toLowerCase().trim()
-        const isProductCategoryActive =
-          activeCategoryLowerSet.has(pCat) ||
-          definedCategories.some((act) => {
-            const aLow = act.toLowerCase()
-            return pCat === aLow || pCat.includes(aLow) || aLow.includes(pCat)
-          })
-        if (!isProductCategoryActive) return false
+        if (!isProductInActiveCategories(p.category, definedCategories)) return false
       }
 
       // 1. Category Filter
       if (selectedCategory !== 'All') {
-        const pCat = (p.category || '').toLowerCase().trim()
-        const targetCat = selectedCategory.toLowerCase().trim()
-        const matchesCategory =
-          pCat === targetCat || pCat.includes(targetCat) || targetCat.includes(pCat)
-        if (!matchesCategory) return false
+        if (!areCategoriesMatching(p.category, selectedCategory)) return false
       }
 
       // 2. Search Query Filter

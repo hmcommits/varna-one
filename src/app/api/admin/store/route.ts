@@ -4,6 +4,7 @@ import { defaultStoreData } from '@/data/defaultStoreData'
 import fs from 'fs'
 import path from 'path'
 import { StoreState } from '@/types/store'
+import { reconcileStoreCategories } from '@/lib/categoryUtils'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -144,6 +145,9 @@ export async function GET(req: Request) {
       }))
     }
 
+    // Reconcile and normalize product categories against active store categories
+    storeData = reconcileStoreCategories(storeData)
+
     // Sanitize: strip passcode from public storefront responses
     const responseData = isAdmin ? storeData : sanitizeForPublic(storeData)
 
@@ -221,12 +225,13 @@ export async function POST(req: Request) {
       }))
     }
 
+    const reconciledBody = reconcileStoreCategories(body)
     let savedToMongo = false
 
     if (db) {
       await db.collection('config').updateOne(
         { _id: 'store_config' as any },
-        { $set: { ...body, _id: 'store_config' } },
+        { $set: { ...reconciledBody, _id: 'store_config' } },
         { upsert: true }
       )
       savedToMongo = true
@@ -239,14 +244,14 @@ export async function POST(req: Request) {
     }
 
     // Also persist to local file if possible (local dev)
-    writeLocalStore(body)
+    writeLocalStore(reconciledBody)
 
     // Invalidate public store cache so merchant updates are visible immediately
     inMemoryStoreCache = null
 
     return NextResponse.json({
       success: true,
-      timestamp: body.lastUpdated,
+      timestamp: reconciledBody.lastUpdated,
       storage: savedToMongo ? 'mongodb-atlas' : 'local-json',
     })
   } catch (err: any) {

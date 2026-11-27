@@ -3,6 +3,7 @@ import path from 'path'
 import { getMongoDb } from '@/lib/mongodb'
 import { defaultStoreData } from '@/data/defaultStoreData'
 import { StoreState, Product } from '@/types/store'
+import { reconcileStoreCategories } from '@/lib/categoryUtils'
 
 const LOCAL_STORE_FILE = path.join(process.cwd(), 'src', 'data', 'store.json')
 
@@ -35,7 +36,7 @@ function sanitizeServerStore(data: StoreState): StoreState {
       category: typeof p.category === 'string' ? p.category.trim() : p.category,
     }))
   }
-  return cleaned
+  return reconcileStoreCategories(cleaned)
 }
 
 function readLocalStore(): StoreState | null {

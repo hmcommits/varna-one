@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { StoreState, EnquiryItem } from '@/types/store'
 import { defaultStoreData } from '@/data/defaultStoreData'
+import { reconcileStoreCategories } from '@/lib/categoryUtils'
 
 const LOCAL_STORAGE_KEY = 'varna_store_data_v3'
 
@@ -41,6 +42,7 @@ function sanitizeStoreLogo(data: StoreState): StoreState {
       category: typeof p.category === 'string' ? p.category.trim() : p.category,
     }))
   }
+  cleaned = reconcileStoreCategories(cleaned)
   return cleaned
 }
 

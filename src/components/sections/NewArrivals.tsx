@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Sparkles, X, Search, ArrowRight } from 'luci
 import ProductCard from '@/components/ui/ProductCard'
 import { useStore } from '@/context/StoreContext'
 import { Product } from '@/types/store'
+import { areCategoriesMatching, isProductInActiveCategories } from '@/lib/categoryUtils'
 
 export default function NewArrivals() {
   const {
@@ -63,8 +64,6 @@ export default function NewArrivals() {
     .map((c) => c.title.trim())
     .filter(Boolean)
 
-  const activeCategoryLowerSet = new Set(activeCategories.map((c) => c.toLowerCase()))
-
   const categoryTitles = Array.from(
     new Set([
       'All',
@@ -82,7 +81,7 @@ export default function NewArrivals() {
       catalogFilter !== 'Women' &&
       catalogFilter !== 'Sale' &&
       activeCategories.length > 0 &&
-      !activeCategories.some((c) => c.toLowerCase() === catalogFilter.toLowerCase().trim())
+      !activeCategories.some((c) => areCategoriesMatching(c, catalogFilter))
     ) {
       setCatalogFilter('All')
     }
@@ -91,14 +90,7 @@ export default function NewArrivals() {
   const filteredProducts = products.filter((p) => {
     // 0. Only show products in the storefront grid if their category is active in the admin panel
     if (activeCategories.length > 0) {
-      const pCat = (p.category || '').toLowerCase().trim()
-      const isProductCategoryActive =
-        activeCategoryLowerSet.has(pCat) ||
-        activeCategories.some((act) => {
-          const aLow = act.toLowerCase()
-          return pCat === aLow || pCat.includes(aLow) || aLow.includes(pCat)
-        })
-      if (!isProductCategoryActive) return false
+      if (!isProductInActiveCategories(p.category, activeCategories)) return false
     }
 
     // 1. Live Search Query filter
@@ -118,11 +110,8 @@ export default function NewArrivals() {
     if (catalogFilter === 'Women') return p.gender === 'Women' || p.gender === 'Unisex'
     if (catalogFilter === 'Sale') return p.originalPrice > p.price || p.badge === 'Flash Sale'
 
-    // Match category (case-insensitive & trimmed, bidirectional matching)
-    const pCat = (p.category || '').toLowerCase().trim()
-    const targetCat = catalogFilter.toLowerCase().trim()
-
-    return pCat === targetCat || pCat.includes(targetCat) || targetCat.includes(pCat)
+    // Match category with typo-tolerant, variation-proof logic
+    return areCategoriesMatching(p.category, catalogFilter)
   })
 
   const scroll = (dir: 'left' | 'right') => {

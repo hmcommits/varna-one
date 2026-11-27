@@ -26,6 +26,7 @@ import {
 import { useStore } from '@/context/StoreContext'
 import { useCart } from '@/context/CartContext'
 import { ProductColor, Product } from '@/types/store'
+import { isProductInActiveCategories } from '@/lib/categoryUtils'
 
 
 const topsSizeChart = [
@@ -381,26 +382,15 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
 
   // People Also Buy (strictly from active store categories set in admin panel)
   const relatedProducts = useMemo(() => {
-    const activeCatSet = new Set(
-      (activeStore.categories || [])
-        .filter((c) => c.visible !== false)
-        .map((c) => c.title.trim().toLowerCase())
-        .filter(Boolean)
-    )
+    const activeCatTitles = (activeStore.categories || [])
+      .filter((c) => c.visible !== false)
+      .map((c) => c.title.trim())
+      .filter(Boolean)
 
     return (activeStore.products || [])
       .filter((p) => {
         if (p.id === product.id) return false
-        if (activeCatSet.size > 0) {
-          const pCat = (p.category || '').trim().toLowerCase()
-          return (
-            activeCatSet.has(pCat) ||
-            Array.from(activeCatSet).some(
-              (act) => pCat === act || pCat.includes(act) || act.includes(pCat)
-            )
-          )
-        }
-        return true
+        return isProductInActiveCategories(p.category, activeCatTitles)
       })
       .slice(0, 3)
   }, [activeStore.products, activeStore.categories, product.id])
