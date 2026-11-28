@@ -109,24 +109,53 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
   const colors: ProductColor[] =
     product.colors?.length > 0 ? product.colors : [{ id: 'c1', name: 'Default', hex: '#111', image: '' }]
 
-  // Deduplicate colors by hex to avoid multiple buttons for the same shade
+  // Deduplicate colors by name & hex so multiple photos of the same color don't produce duplicate swatch buttons
   const uniqueColors: ProductColor[] = Array.from(
-    new Map(colors.map((c) => [(c.hex || '').toLowerCase().trim(), c])).values()
+    new Map(
+      colors.map((c) => {
+        const key = ((c.name || '').trim() + ':::' + (c.hex || '').trim()).toLowerCase()
+        return [key, c]
+      })
+    ).values()
   )
-
-  const availableSizes =
-    product.sizes && product.sizes.length > 0
-      ? product.sizes
-      : ['S', 'M', 'L', 'XL', 'XXL']
 
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     uniqueColors[0] || colors[0] || { id: 'c1', name: 'Standard', hex: '#1c3624', image: '' }
   )
+
+  // Dynamically resolve available sizes: color-specific if product.hasColorSizes is enabled, else standard product sizes
+  const availableSizes = useMemo(() => {
+    if (product.hasColorSizes) {
+      if (selectedColor?.sizes && selectedColor.sizes.length > 0) {
+        return selectedColor.sizes
+      }
+      const matched = product.colors?.find(
+        (c) =>
+          c.id === selectedColor?.id ||
+          (c.name && selectedColor?.name && c.name.trim().toLowerCase() === selectedColor.name.trim().toLowerCase()) ||
+          (c.hex && selectedColor?.hex && c.hex.trim().toLowerCase() === selectedColor.hex.trim().toLowerCase())
+      )
+      if (matched?.sizes && matched.sizes.length > 0) {
+        return matched.sizes
+      }
+    }
+    return product.sizes && product.sizes.length > 0
+      ? product.sizes
+      : ['S', 'M', 'L', 'XL', 'XXL']
+  }, [product.hasColorSizes, product.sizes, product.colors, selectedColor])
+
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [selectedSize, setSelectedSize] = useState(availableSizes[0] || 'M')
   const [quantity, setQuantity] = useState(1)
   const [isBulkOrder, setIsBulkOrder] = useState(false)
   const [showSizeModal, setShowSizeModal] = useState(false)
+
+  // Automatically adjust selectedSize if user selects a color that does not offer the currently active size
+  useEffect(() => {
+    if (availableSizes.length > 0 && !availableSizes.includes(selectedSize)) {
+      setSelectedSize(availableSizes[0])
+    }
+  }, [availableSizes, selectedSize])
 
   // Re-synchronize selectedColor when product is fetched / changed
   useEffect(() => {
@@ -752,10 +781,17 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
             {/* SIZE SELECTOR */}
             <div className="mb-5">
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs sm:text-sm font-semibold text-[#1a1a1a]">
-                  Select Size:{' '}
-                  <span className="text-[#1a2e1a] font-bold">{selectedSize}</span>
-                </label>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs sm:text-sm font-semibold text-[#1a1a1a]">
+                    Select Size:{' '}
+                    <span className="text-[#1a2e1a] font-bold">{selectedSize}</span>
+                  </label>
+                  {product.hasColorSizes && selectedColor?.name && (
+                    <span className="text-[10px] text-[#246b38] font-semibold bg-[#eaf6ec] px-2 py-0.5 rounded-full border border-[#cbe8d1]">
+                      {selectedColor.name} sizes
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowSizeModal(true)}

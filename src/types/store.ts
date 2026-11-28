@@ -7,6 +7,7 @@ export interface ProductColor {
   price?: number
   originalPrice?: number
   imageLabel?: string
+  sizes?: string[]
 }
 
 export interface CustomizationOption {
@@ -28,6 +29,7 @@ export interface Product {
   price: number
   originalPrice: number
   hasColorPricing?: boolean
+  hasColorSizes?: boolean
   rating: number
   reviewCount: number
   fitPercentage?: number
