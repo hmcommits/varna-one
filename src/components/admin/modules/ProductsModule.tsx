@@ -79,6 +79,7 @@ export default function ProductsModule({
       originalPrice: 0,
       hasColorPricing: false,
       hasColorSizes: false,
+      priceMode: 'same',
       sizeMode: 'same',
       rating: 4.5,
       reviewCount: 10,
@@ -383,9 +384,60 @@ export default function ProductsModule({
         }
       }
 
+      // If editing price or originalPrice in by_color mode, sync to all sibling cards of the same color
+      if (
+        (field === 'price' || field === 'originalPrice') &&
+        resolvePriceMode(prev) === 'by_color'
+      ) {
+        return {
+          ...prev,
+          colors: prev.colors.map((c) =>
+            isSameColorVariant(c, target) ? { ...c, [field]: value } : c
+          ),
+        }
+      }
+
       return {
         ...prev,
         colors: prev.colors.map((c) => (c.id === colorId ? updatedTarget : c)),
+      }
+    })
+  }
+
+  // Resolve active price configuration mode ('same' | 'by_color' | 'by_photo')
+  const resolvePriceMode = (p: Product | null): 'same' | 'by_color' | 'by_photo' => {
+    if (!p) return 'same'
+    if (p.priceMode) return p.priceMode
+    if (p.hasColorPricing) return 'by_color'
+    return 'same'
+  }
+
+  const currentPriceMode = resolvePriceMode(editingProduct)
+
+  // Switch price configuration mode
+  const handleSetPriceMode = (mode: 'same' | 'by_color' | 'by_photo') => {
+    setEditingProduct((prev) => {
+      if (!prev) return prev
+      const hasColorPricing = mode !== 'same'
+      return {
+        ...prev,
+        priceMode: mode,
+        hasColorPricing,
+        colors: prev.colors.map((c) => ({
+          ...c,
+          price:
+            c.price !== undefined && c.price > 0
+              ? c.price
+              : prev.price && prev.price > 0
+              ? prev.price
+              : 0,
+          originalPrice:
+            c.originalPrice !== undefined && c.originalPrice > 0
+              ? c.originalPrice
+              : prev.originalPrice && prev.originalPrice > 0
+              ? prev.originalPrice
+              : 0,
+        })),
       }
     })
   }
@@ -660,10 +712,52 @@ export default function ProductsModule({
       return
     }
 
-    if (editingProduct.hasColorPricing) {
+    // Reconcile pricing according to priceMode
+    const priceMode = resolvePriceMode(editingProduct)
+    editingProduct.priceMode = priceMode
+    editingProduct.hasColorPricing = priceMode !== 'same'
+
+    if (priceMode === 'by_color') {
       const missingPriceColor = editingProduct.colors.find((c) => !c.price || c.price <= 0)
       if (missingPriceColor) {
         alert(`Please enter a valid selling price for the color "${missingPriceColor.name}".`)
+        return
+      }
+      // Reconcile prices across identical colors
+      const resolvedColors = [...editingProduct.colors]
+      for (let i = 0; i < resolvedColors.length; i++) {
+        const target = resolvedColors[i]
+        const fallbackPrice = target.price || 0
+        const fallbackOrig = target.originalPrice || fallbackPrice
+        for (let j = 0; j < resolvedColors.length; j++) {
+          if (isSameColorVariant(resolvedColors[j], target)) {
+            resolvedColors[j] = {
+              ...resolvedColors[j],
+              price: fallbackPrice,
+              originalPrice: fallbackOrig,
+            }
+          }
+        }
+      }
+      editingProduct.colors = resolvedColors
+
+      // Ensure product level fallback price is never left at 0
+      const validPrices = editingProduct.colors.map((c) => c.price || 0).filter((p) => p > 0)
+      if (validPrices.length > 0 && (!editingProduct.price || editingProduct.price === 0)) {
+        editingProduct.price = validPrices[0]
+      }
+      const validOrig = editingProduct.colors.map((c) => c.originalPrice || 0).filter((p) => p > 0)
+      if (validOrig.length > 0 && (!editingProduct.originalPrice || editingProduct.originalPrice === 0)) {
+        editingProduct.originalPrice = validOrig[0]
+      }
+    } else if (priceMode === 'by_photo') {
+      const missingPricePhotoIdx = editingProduct.colors.findIndex((c) => !c.price || c.price <= 0)
+      if (missingPricePhotoIdx !== -1) {
+        alert(
+          `Please enter a valid selling price for Photo #${missingPricePhotoIdx + 1} (${
+            editingProduct.colors[missingPricePhotoIdx].name || 'Photo'
+          }).`
+        )
         return
       }
       // Ensure product level fallback price is never left at 0
@@ -942,60 +1036,94 @@ export default function ProductsModule({
               </h3>
             </div>
 
-            {/* Toggle: Different price for each color? */}
-            <div className="flex items-center justify-between p-4 rounded-2xl bg-[#faf8f5] border border-[#ded7cb]">
-              <div className="space-y-0.5 pr-3">
-                <div className="flex items-center gap-2">
+            {/* PRICING MODE SELECTOR */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#faf8f5] border border-[#ded7cb]">
+              <div className="space-y-0.5 pr-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs sm:text-sm font-bold text-[#142319]">
-                    Different price for each color?
+                    Product Pricing Configuration
                   </span>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                      editingProduct.hasColorPricing
+                      currentPriceMode === 'same'
+                        ? 'bg-white text-[#6b7770] border-[#ded7cb]'
+                        : currentPriceMode === 'by_color'
                         ? 'bg-[#eef7f0] text-[#1c3624] border-[#b8e0bf]'
-                        : 'bg-[#faf6f0] text-[#6b7770] border-[#ded7cb]'
+                        : 'bg-[#fef7ea] text-[#845d1d] border-[#f5dcba]'
                     }`}
                   >
-                    {editingProduct.hasColorPricing
-                      ? 'Color-Wise Rates Active'
-                      : 'Off (Same Price for All Colors)'}
+                    {currentPriceMode === 'same'
+                      ? 'Same Price for All'
+                      : currentPriceMode === 'by_color'
+                      ? 'Different by Color'
+                      : 'Different by Photo'}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#6b7770]">
-                  {editingProduct.hasColorPricing
-                    ? 'Individual prices will be specified directly on each photo card in the gallery below.'
-                    : 'All colors share the standard base price entered here.'}
+                  {currentPriceMode === 'same'
+                    ? 'All colors and photos share the standard base selling price and MRP entered here.'
+                    : currentPriceMode === 'by_color'
+                    ? 'Prices are customized per color variant. Multiple photos of the same color automatically stay synced.'
+                    : 'Prices are customized per individual photo directly on each image card in Step 3.'}
                 </p>
               </div>
 
-              {/* iOS-Style tactile toggle */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(editingProduct.hasColorPricing)}
-                onClick={() => {
-                  const next = !editingProduct.hasColorPricing
-                  setEditingProduct({
-                    ...editingProduct,
-                    hasColorPricing: next,
-                    colors: editingProduct.colors.map((c) => ({
-                      ...c,
-                      price: c.price || editingProduct.price || 0,
-                      originalPrice: c.originalPrice || editingProduct.originalPrice || 0,
-                    })),
-                  })
-                }}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                  editingProduct.hasColorPricing ? 'bg-[#1c3624]' : 'bg-[#ded7cb]'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                    editingProduct.hasColorPricing ? 'translate-x-5' : 'translate-x-0'
+              {/* 3-Segment Switch */}
+              <div className="inline-flex rounded-xl bg-white p-1 border border-[#ded7cb] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSetPriceMode('same')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentPriceMode === 'same'
+                      ? 'bg-[#1c3624] text-white shadow-2xs'
+                      : 'text-[#6b7770] hover:text-[#142319]'
                   }`}
-                />
-              </button>
+                >
+                  Same for All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetPriceMode('by_color')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentPriceMode === 'by_color'
+                      ? 'bg-[#1c3624] text-white shadow-2xs'
+                      : 'text-[#6b7770] hover:text-[#142319]'
+                  }`}
+                >
+                  By Color
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetPriceMode('by_photo')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentPriceMode === 'by_photo'
+                      ? 'bg-[#1c3624] text-white shadow-2xs'
+                      : 'text-[#6b7770] hover:text-[#142319]'
+                  }`}
+                >
+                  By Photo
+                </button>
+              </div>
             </div>
+
+            {/* Active Pricing Mode Notice */}
+            {currentPriceMode !== 'same' && (
+              <div className="p-3 rounded-2xl bg-[#eef7f0] border border-[#b8e0bf] flex items-center gap-2.5 text-xs text-[#1e4a36]">
+                <CheckCircle2 size={16} className="shrink-0 text-[#246b38]" />
+                <div>
+                  <span className="font-bold">
+                    {currentPriceMode === 'by_photo'
+                      ? 'Photo-Specific Rates Active: '
+                      : 'Color-Based Rates Active: '}
+                  </span>
+                  <span>
+                    {currentPriceMode === 'by_photo'
+                      ? 'Enter individual selling prices & MRPs on each image card in Step 3 below. The prices entered below serve as catalog fallback rates.'
+                      : 'Enter rates for each color variant on the photo cards in Step 3. Photos sharing the same color automatically stay synchronized. The prices below serve as catalog fallback rates.'}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Base Pricing Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1003,12 +1131,12 @@ export default function ProductsModule({
               <div className="bg-[#eef7f0] p-4 rounded-2xl border border-[#b8e0bf]">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-[#1e4a36]">
-                    {editingProduct.hasColorPricing
+                    {currentPriceMode !== 'same'
                       ? 'Base / Starting Price (₹) *'
                       : 'Selling Price (₹) *'}
                   </label>
                   <span className="text-[9px] font-bold uppercase tracking-wider bg-[#d7eedc] text-[#1e4a36] px-2 py-0.5 rounded-full border border-[#b8e0bf]">
-                    {editingProduct.hasColorPricing ? 'Catalog Fallback' : 'Customer Pays'}
+                    {currentPriceMode !== 'same' ? 'Catalog Fallback' : 'Customer Pays'}
                   </span>
                 </div>
                 <input
@@ -1032,7 +1160,7 @@ export default function ProductsModule({
               <div className="bg-[#fdf2f0] p-4 rounded-2xl border border-[#f8cfca]">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-semibold text-[#8b1e1e]">
-                    {editingProduct.hasColorPricing
+                    {currentPriceMode !== 'same'
                       ? 'Base Original MRP (₹) *'
                       : 'Original MRP (₹) *'}
                   </label>
@@ -1142,6 +1270,107 @@ export default function ProductsModule({
                   <span>Choose Multiple Photos</span>
                 </button>
               </div>
+            </div>
+
+            {/* PRICING CONFIGURATION MODE SELECTOR IN STEP 3 */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#faf8f5] border border-[#ded7cb] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs sm:text-sm font-bold text-[#142319] flex items-center gap-2">
+                    <span>Pricing Configuration for Photos</span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        currentPriceMode === 'same'
+                          ? 'bg-white border-[#ded7cb] text-[#6b7770]'
+                          : currentPriceMode === 'by_color'
+                          ? 'bg-[#eef7f0] border-[#b8e0bf] text-[#1c3624]'
+                          : 'bg-[#fef7ea] border-[#f5dcba] text-[#845d1d]'
+                      }`}
+                    >
+                      {currentPriceMode === 'same'
+                        ? 'Same for All Photos'
+                        : currentPriceMode === 'by_color'
+                        ? 'Different by Color'
+                        : 'Different by Photo'}
+                    </span>
+                  </span>
+                  <p className="text-[11px] text-[#6b7770] mt-0.5">
+                    Choose whether rates are standard across all, customized per color, or entered per photo during upload.
+                  </p>
+                </div>
+              </div>
+
+              {/* 3-Mode Segmented Buttons */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {/* Mode 1: Same for All */}
+                <button
+                  type="button"
+                  onClick={() => handleSetPriceMode('same')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    currentPriceMode === 'same'
+                      ? 'bg-[#1c3624] text-white border-[#1c3624] shadow-xs'
+                      : 'bg-white hover:bg-[#faf6f0] text-[#142319] border-[#ded7cb]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold">1. Same for All</span>
+                    {currentPriceMode === 'same' && <Check size={14} className="stroke-[3]" />}
+                  </div>
+                  <p className={`text-[10px] leading-tight ${currentPriceMode === 'same' ? 'text-white/80' : 'text-[#6b7770]'}`}>
+                    All photos share standard selling price entered in Step 2.
+                  </p>
+                </button>
+
+                {/* Mode 2: Different by Color */}
+                <button
+                  type="button"
+                  onClick={() => handleSetPriceMode('by_color')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    currentPriceMode === 'by_color'
+                      ? 'bg-[#1c3624] text-white border-[#1c3624] shadow-xs'
+                      : 'bg-white hover:bg-[#faf6f0] text-[#142319] border-[#ded7cb]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold">2. Different by Color</span>
+                    {currentPriceMode === 'by_color' && <Check size={14} className="stroke-[3]" />}
+                  </div>
+                  <p className={`text-[10px] leading-tight ${currentPriceMode === 'by_color' ? 'text-white/80' : 'text-[#6b7770]'}`}>
+                    Rates entered per color. Photos with the same color stay in sync.
+                  </p>
+                </button>
+
+                {/* Mode 3: Different by Photo */}
+                <button
+                  type="button"
+                  onClick={() => handleSetPriceMode('by_photo')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    currentPriceMode === 'by_photo'
+                      ? 'bg-[#1c3624] text-white border-[#1c3624] shadow-xs'
+                      : 'bg-white hover:bg-[#faf6f0] text-[#142319] border-[#ded7cb]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold">3. Different by Photo</span>
+                    {currentPriceMode === 'by_photo' && <Check size={14} className="stroke-[3]" />}
+                  </div>
+                  <p className={`text-[10px] leading-tight ${currentPriceMode === 'by_photo' ? 'text-white/80' : 'text-[#6b7770]'}`}>
+                    Each photo card has its own independent rate entered on its card.
+                  </p>
+                </button>
+              </div>
+
+              {/* Active Mode Notice */}
+              {currentPriceMode !== 'same' && (
+                <div className="p-2.5 rounded-xl bg-[#eef7f0] border border-[#b8e0bf] flex items-center gap-2 text-xs text-[#1e4a36]">
+                  <CheckCircle2 size={15} className="shrink-0 text-[#246b38]" />
+                  <span>
+                    {currentPriceMode === 'by_photo'
+                      ? 'Photo-Specific Rates active: Enter selling price and MRP on each photo card below as you upload each photo.'
+                      : 'Color-Based Rates active: Enter rates for each color variant below. Multiple photos of the same color sync automatically.'}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* SIZE CONFIGURATION MODE SELECTOR IN STEP 3 */}
@@ -1348,7 +1577,7 @@ export default function ProductsModule({
                                           name: dc.name,
                                           hex: dc.hex,
                                         }
-                                        if (editingProduct.hasColorPricing) {
+                                        if (currentPriceMode !== 'same') {
                                           if (dc.price !== undefined) {
                                             updates.price = dc.price
                                           }
@@ -1356,7 +1585,7 @@ export default function ProductsModule({
                                             updates.originalPrice = dc.originalPrice
                                           }
                                         }
-                                        if (editingProduct.hasColorSizes) {
+                                        if (currentSizeMode !== 'same') {
                                           if (dc.sizes && dc.sizes.length > 0) {
                                             updates.sizes = [...dc.sizes]
                                           }
@@ -1482,12 +1711,62 @@ export default function ProductsModule({
                             />
                           </div>
 
-                        {/* DYNAMIC COLOR-WISE PRICING INPUTS (WHEN TOGGLE IS ON) */}
-                        {editingProduct.hasColorPricing && (
-                          <div className="pt-2 border-t border-[#ebe5da] space-y-2 bg-[#f7faf8] -mx-3 -mb-3 p-3 rounded-b-2xl">
-                            <span className="text-[10px] font-bold text-[#1e4a36] uppercase tracking-wider block">
-                              Rate for this Color:
-                            </span>
+                        {/* DYNAMIC COLOR/PHOTO PRICING INPUTS (WHEN PRICE MODE IS NOT SAME) */}
+                        {currentPriceMode !== 'same' && (
+                          <div
+                            className={`pt-2 border-t border-[#ebe5da] space-y-2 bg-[#f7faf8] -mx-3.5 p-3.5 ${
+                              currentSizeMode === 'same' ? '-mb-3.5 rounded-b-2xl' : 'rounded-xl'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-[#1e4a36] uppercase tracking-wider block">
+                                {currentPriceMode === 'by_photo'
+                                  ? `Rate for Photo #${idx + 1}:`
+                                  : `Rate for "${color.name.trim() || 'this color'}":`}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {currentPriceMode === 'by_color' ? (
+                                  (() => {
+                                    const siblingCount = editingProduct.colors.filter((c) =>
+                                      isSameColorVariant(c, color)
+                                    ).length
+                                    return siblingCount > 1 ? (
+                                      <span
+                                        className="text-[9px] text-[#246b38] bg-[#eaf6ec] px-1.5 py-0.5 rounded-md font-semibold border border-[#cbe8d1]"
+                                        title={`Price automatically synchronizes across all ${siblingCount} photos of ${color.name}`}
+                                      >
+                                        🔗 Synced ({siblingCount} photos)
+                                      </span>
+                                    ) : null
+                                  })()
+                                ) : (
+                                  <span className="text-[9px] text-[#845d1d] bg-[#fef7ea] px-1.5 py-0.5 rounded-md font-semibold border border-[#f5dcba]">
+                                    📷 Photo-Specific Rate
+                                  </span>
+                                )}
+
+                                {idx > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const prevCard = editingProduct.colors[idx - 1]
+                                      if (prevCard && (prevCard.price || prevCard.originalPrice)) {
+                                        handleUpdateColorField(color.id, 'price', prevCard.price || 0)
+                                        handleUpdateColorField(
+                                          color.id,
+                                          'originalPrice',
+                                          prevCard.originalPrice || prevCard.price || 0
+                                        )
+                                      }
+                                    }}
+                                    className="text-[9px] text-[#845d1d] hover:underline font-semibold cursor-pointer ml-1"
+                                    title="Copy rate from previous photo card"
+                                  >
+                                    Copy Prev
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                             <div className="grid grid-cols-2 gap-2">
                               <div>
                                 <label className="block text-[9px] font-bold text-[#1e4a36]">
@@ -1496,7 +1775,11 @@ export default function ProductsModule({
                                 <input
                                   type="text"
                                   inputMode="numeric"
-                                  value={color.price !== undefined ? String(color.price) : ''}
+                                  value={
+                                    color.price !== undefined && color.price !== null
+                                      ? String(color.price)
+                                      : ''
+                                  }
                                   onChange={(e) => {
                                     const clean = e.target.value.replace(/[^0-9]/g, '')
                                     handleUpdateColorField(
@@ -1518,7 +1801,8 @@ export default function ProductsModule({
                                   type="text"
                                   inputMode="numeric"
                                   value={
-                                    color.originalPrice !== undefined
+                                    color.originalPrice !== undefined &&
+                                    color.originalPrice !== null
                                       ? String(color.originalPrice)
                                       : ''
                                   }
@@ -3078,11 +3362,15 @@ export default function ProductsModule({
                               {discount}% OFF
                             </span>
                           )}
-                          {p.hasColorPricing && (
+                          {p.priceMode === 'by_photo' ? (
+                            <span className="text-[9px] font-bold bg-[#fef7ea] text-[#845d1d] px-1.5 py-0.5 rounded-sm border border-[#f5dcba]">
+                              Photo-Wise
+                            </span>
+                          ) : (p.priceMode === 'by_color' || p.hasColorPricing) ? (
                             <span className="text-[9px] font-bold bg-[#eef7f0] text-[#1c3624] px-1.5 py-0.5 rounded-sm border border-[#b8e0bf]">
                               Color-Wise
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
 

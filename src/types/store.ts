@@ -30,6 +30,7 @@ export interface Product {
   originalPrice: number
   hasColorPricing?: boolean
   hasColorSizes?: boolean
+  priceMode?: 'same' | 'by_color' | 'by_photo'
   sizeMode?: 'same' | 'by_color' | 'by_photo'
   rating: number
   reviewCount: number

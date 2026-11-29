@@ -185,21 +185,28 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
   const [selectedCustomOptionIds, setSelectedCustomOptionIds] = useState<string[]>([])
   const [customNotes, setCustomNotes] = useState('')
 
-  const isColorPricing = Boolean(product.hasColorPricing)
+  const isPhotoPricing = product.priceMode === 'by_photo'
+  const isColorPricing =
+    product.priceMode === 'by_color' || (!product.priceMode && Boolean(product.hasColorPricing))
   const firstColorWithPrice = uniqueColors.find((c) => c.price && c.price > 0)
+  const activePhoto = colors[selectedImageIndex] || colors[0]
 
-  // Dynamically resolve price of the currently active / shown color
+  // Dynamically resolve price: per-photo, per-color, or universal
   const activeColorPrice = selectedColor?.price || firstColorWithPrice?.price
   const price =
-    isColorPricing && activeColorPrice && activeColorPrice > 0
+    isPhotoPricing && activePhoto?.price && activePhoto.price > 0
+      ? activePhoto.price
+      : isColorPricing && activeColorPrice && activeColorPrice > 0
       ? activeColorPrice
       : product.price && product.price > 0
       ? product.price
-      : activeColorPrice || 999
+      : activePhoto?.price || activeColorPrice || 999
 
   const activeColorOrig = selectedColor?.originalPrice || firstColorWithPrice?.originalPrice
   const originalPrice =
-    isColorPricing && activeColorOrig && activeColorOrig > 0
+    isPhotoPricing && activePhoto?.originalPrice && activePhoto.originalPrice > 0
+      ? activePhoto.originalPrice
+      : isColorPricing && activeColorOrig && activeColorOrig > 0
       ? activeColorOrig
       : product.originalPrice && product.originalPrice > 0
       ? product.originalPrice
@@ -555,6 +562,7 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-black/65 backdrop-blur-xs text-white text-[9px] text-center py-0.5 font-medium truncate px-1">
                     {img.badge}
+                    {isPhotoPricing && colors[idx]?.price ? ` • ₹${colors[idx].price}` : ''}
                   </div>
                 </button>
               ))}
@@ -715,6 +723,17 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
                     </span>
                   </>
                 )}
+
+                {/* Price Mode Identifier Badge */}
+                {product.priceMode === 'by_photo' ? (
+                  <span className="text-[10px] text-[#845d1d] font-semibold bg-[#fef7ea] px-2 py-0.5 rounded-full border border-[#f5dcba]">
+                    Photo #{selectedImageIndex + 1} rate
+                  </span>
+                ) : isColorPricing && selectedColor?.name ? (
+                  <span className="text-[10px] text-[#246b38] font-semibold bg-[#eaf6ec] px-2 py-0.5 rounded-full border border-[#cbe8d1]">
+                    {selectedColor.name} rate
+                  </span>
+                ) : null}
 
                 {/* Shipping Charge Badge (Small but clearly noticed) */}
                 {product.chargeShipping && (Number(product.shippingCharges) || 0) > 0 ? (

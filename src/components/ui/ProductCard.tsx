@@ -19,6 +19,7 @@ export interface ProductCardProps {
   gender?: string
   customization?: CustomizationConfig
   hasColorPricing?: boolean
+  priceMode?: 'same' | 'by_color' | 'by_photo'
   fullWidth?: boolean
   className?: string
 }
@@ -42,6 +43,7 @@ export default function ProductCard({
   badge,
   customization,
   hasColorPricing,
+  priceMode,
   fullWidth = false,
   className = '',
 }: ProductCardProps) {
@@ -82,7 +84,7 @@ export default function ProductCard({
     (selectedColorIdx !== null ? normalizedColors[selectedColorIdx] : normalizedColors[0]) || null
   const displayImage = activeColor?.image || firstUploadedImage
 
-  const isColorPricing = Boolean(hasColorPricing)
+  const isColorPricing = priceMode ? priceMode !== 'same' : Boolean(hasColorPricing)
   const firstColorWithPrice = normalizedColors.find((c) => c.price && c.price > 0)
 
   // Dynamically resolve price of the currently shown color
