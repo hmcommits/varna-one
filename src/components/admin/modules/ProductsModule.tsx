@@ -19,6 +19,8 @@ import {
   Palette,
   X,
   Truck,
+  CheckCircle2,
+  Camera,
 } from 'lucide-react'
 
 interface ProductsModuleProps {
@@ -77,6 +79,7 @@ export default function ProductsModule({
       originalPrice: 0,
       hasColorPricing: false,
       hasColorSizes: false,
+      sizeMode: 'same',
       rating: 4.5,
       reviewCount: 10,
       fitPercentage: 96,
@@ -387,10 +390,43 @@ export default function ProductsModule({
     })
   }
 
-  // Toggle a size for a specific color variant, auto-syncing across all photos sharing this color
+  // Resolve active size configuration mode ('same' | 'by_color' | 'by_photo')
+  const resolveSizeMode = (p: Product | null): 'same' | 'by_color' | 'by_photo' => {
+    if (!p) return 'same'
+    if (p.sizeMode) return p.sizeMode
+    if (p.hasColorSizes) return 'by_color'
+    return 'same'
+  }
+
+  const currentSizeMode = resolveSizeMode(editingProduct)
+
+  // Switch size configuration mode
+  const handleSetSizeMode = (mode: 'same' | 'by_color' | 'by_photo') => {
+    setEditingProduct((prev) => {
+      if (!prev) return prev
+      const hasColorSizes = mode !== 'same'
+      return {
+        ...prev,
+        sizeMode: mode,
+        hasColorSizes,
+        colors: prev.colors.map((c) => ({
+          ...c,
+          sizes:
+            c.sizes && c.sizes.length > 0
+              ? c.sizes
+              : prev.sizes && prev.sizes.length > 0
+              ? [...prev.sizes]
+              : ['S', 'M', 'L', 'XL', 'XXL'],
+        })),
+      }
+    })
+  }
+
+  // Toggle a size on a target photo card (syncs by color if by_color, or isolated if by_photo)
   const handleToggleColorSize = (targetColor: ProductColor, size: string) => {
     setEditingProduct((prev) => {
       if (!prev) return prev
+      const mode = resolveSizeMode(prev)
       const currentSizes =
         targetColor.sizes && targetColor.sizes.length > 0
           ? targetColor.sizes
@@ -402,6 +438,17 @@ export default function ProductsModule({
         ? currentSizes.filter((s) => s !== size)
         : [...currentSizes, size]
 
+      // Photo-specific mode: update ONLY this single photo card
+      if (mode === 'by_photo') {
+        return {
+          ...prev,
+          colors: prev.colors.map((c) =>
+            c.id === targetColor.id ? { ...c, sizes: nextSizes } : c
+          ),
+        }
+      }
+
+      // Color-specific mode: sync across all photos sharing this color
       return {
         ...prev,
         colors: prev.colors.map((c) => {
@@ -414,10 +461,19 @@ export default function ProductsModule({
     })
   }
 
-  // Set all sizes for a color variant (e.g. "All Sizes" or "Clear")
+  // Set all sizes for a photo card or color variant (e.g. "All Sizes" or "Clear")
   const handleSetAllSizesForColor = (targetColor: ProductColor, nextSizes: string[]) => {
     setEditingProduct((prev) => {
       if (!prev) return prev
+      const mode = resolveSizeMode(prev)
+      if (mode === 'by_photo') {
+        return {
+          ...prev,
+          colors: prev.colors.map((c) =>
+            c.id === targetColor.id ? { ...c, sizes: [...nextSizes] } : c
+          ),
+        }
+      }
       return {
         ...prev,
         colors: prev.colors.map((c) => {
@@ -430,7 +486,7 @@ export default function ProductsModule({
     })
   }
 
-  // Copy sizes from one color variant to all other colors in the product
+  // Copy sizes from one photo card or color to all other photos in the product
   const handleCopySizesToAllColors = (sourceSizes: string[]) => {
     setEditingProduct((prev) => {
       if (!prev) return prev
@@ -633,8 +689,12 @@ export default function ProductsModule({
       }
     }
 
-    // Reconcile color-specific sizes across all photos sharing identical colors
-    if (editingProduct.hasColorSizes) {
+    // Reconcile sizes according to sizeMode
+    const mode = resolveSizeMode(editingProduct)
+    editingProduct.sizeMode = mode
+    editingProduct.hasColorSizes = mode !== 'same'
+
+    if (mode === 'by_color') {
       const resolvedColors = [...editingProduct.colors]
       for (let i = 0; i < resolvedColors.length; i++) {
         const target = resolvedColors[i]
@@ -655,6 +715,16 @@ export default function ProductsModule({
         }
       }
       editingProduct.colors = resolvedColors
+    } else if (mode === 'by_photo') {
+      editingProduct.colors = editingProduct.colors.map((c) => ({
+        ...c,
+        sizes:
+          c.sizes && c.sizes.length > 0
+            ? c.sizes
+            : editingProduct.sizes && editingProduct.sizes.length > 0
+            ? [...editingProduct.sizes]
+            : ['S', 'M', 'L', 'XL', 'XXL'],
+      }))
     }
 
     const existing = draft.products || []
@@ -1074,6 +1144,107 @@ export default function ProductsModule({
               </div>
             </div>
 
+            {/* SIZE CONFIGURATION MODE SELECTOR IN STEP 3 */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#faf8f5] border border-[#ded7cb] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs sm:text-sm font-bold text-[#142319] flex items-center gap-2">
+                    <span>Sizes Configuration for Photos</span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        currentSizeMode === 'same'
+                          ? 'bg-white border-[#ded7cb] text-[#6b7770]'
+                          : currentSizeMode === 'by_color'
+                          ? 'bg-[#eef7f0] border-[#b8e0bf] text-[#1c3624]'
+                          : 'bg-[#fef7ea] border-[#f5dcba] text-[#845d1d]'
+                      }`}
+                    >
+                      {currentSizeMode === 'same'
+                        ? 'Same for All Photos'
+                        : currentSizeMode === 'by_color'
+                        ? 'Different by Color'
+                        : 'Different by Photo'}
+                    </span>
+                  </span>
+                  <p className="text-[11px] text-[#6b7770] mt-0.5">
+                    Choose whether sizes are standard, or entered directly on each photo card during upload.
+                  </p>
+                </div>
+              </div>
+
+              {/* 3-Mode Segmented Buttons */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {/* Mode 1: Same for All */}
+                <button
+                  type="button"
+                  onClick={() => handleSetSizeMode('same')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    currentSizeMode === 'same'
+                      ? 'bg-[#1c3624] text-white border-[#1c3624] shadow-xs'
+                      : 'bg-white hover:bg-[#faf6f0] text-[#142319] border-[#ded7cb]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold">1. Same for All</span>
+                    {currentSizeMode === 'same' && <Check size={14} className="stroke-[3]" />}
+                  </div>
+                  <p className={`text-[10px] leading-tight ${currentSizeMode === 'same' ? 'text-white/80' : 'text-[#6b7770]'}`}>
+                    All photos share standard universal sizes configured in Step 5.
+                  </p>
+                </button>
+
+                {/* Mode 2: Different by Color */}
+                <button
+                  type="button"
+                  onClick={() => handleSetSizeMode('by_color')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    currentSizeMode === 'by_color'
+                      ? 'bg-[#1c3624] text-white border-[#1c3624] shadow-xs'
+                      : 'bg-white hover:bg-[#faf6f0] text-[#142319] border-[#ded7cb]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold">2. Different by Color</span>
+                    {currentSizeMode === 'by_color' && <Check size={14} className="stroke-[3]" />}
+                  </div>
+                  <p className={`text-[10px] leading-tight ${currentSizeMode === 'by_color' ? 'text-white/80' : 'text-[#6b7770]'}`}>
+                    Sizes entered per color. Photos with the same color stay in sync.
+                  </p>
+                </button>
+
+                {/* Mode 3: Different by Photo */}
+                <button
+                  type="button"
+                  onClick={() => handleSetSizeMode('by_photo')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    currentSizeMode === 'by_photo'
+                      ? 'bg-[#1c3624] text-white border-[#1c3624] shadow-xs'
+                      : 'bg-white hover:bg-[#faf6f0] text-[#142319] border-[#ded7cb]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold">3. Different by Photo</span>
+                    {currentSizeMode === 'by_photo' && <Check size={14} className="stroke-[3]" />}
+                  </div>
+                  <p className={`text-[10px] leading-tight ${currentSizeMode === 'by_photo' ? 'text-white/80' : 'text-[#6b7770]'}`}>
+                    Each photo has its own independent sizes entered on its card.
+                  </p>
+                </button>
+              </div>
+
+              {/* Active Mode Notice */}
+              {currentSizeMode !== 'same' && (
+                <div className="p-2.5 rounded-xl bg-[#eef7f0] border border-[#b8e0bf] flex items-center gap-2 text-xs text-[#1e4a36]">
+                  <CheckCircle2 size={15} className="shrink-0 text-[#246b38]" />
+                  <span>
+                    {currentSizeMode === 'by_photo'
+                      ? 'Photo-Specific Sizes active: Select available sizes directly on each photo card below as you upload each photo.'
+                      : 'Color-Based Sizes active: Select sizes for each color variant below. Photos with the same color will sync automatically.'}
+                  </span>
+                </div>
+              )}
+            </div>
+
             {/* Interactive Photo Cards Grid */}
             {editingProduct.colors.length > 0 && (
               <div className="pt-2 space-y-3">
@@ -1367,29 +1538,43 @@ export default function ProductsModule({
                           </div>
                         )}
 
-                        {/* DYNAMIC COLOR-WISE SIZES (WHEN TOGGLE IS ON) */}
-                        {editingProduct.hasColorSizes && (
+                        {/* DYNAMIC SIZES PER PHOTO CARD (WHEN BY_COLOR OR BY_PHOTO IS ACTIVE) */}
+                        {currentSizeMode !== 'same' && (
                           <div className="pt-2.5 border-t border-[#ebe5da] space-y-2 bg-[#f7faf8] -mx-3.5 -mb-3.5 p-3.5 rounded-b-2xl">
                             <div className="flex items-center justify-between">
                               <span className="text-[10px] font-bold text-[#1e4a36] uppercase tracking-wider block">
-                                Sizes for this Color:
+                                {currentSizeMode === 'by_photo'
+                                  ? `Sizes for Photo #${idx + 1}:`
+                                  : `Sizes for "${color.name.trim() || 'this color'}":`}
                               </span>
-                              {(() => {
-                                const matchingCards = editingProduct.colors.filter((c) =>
-                                  isSameColorVariant(c, color)
-                                )
-                                if (matchingCards.length > 1) {
+
+                              {currentSizeMode === 'by_color' ? (
+                                (() => {
+                                  const matchingCards = editingProduct.colors.filter((c) =>
+                                    isSameColorVariant(c, color)
+                                  )
+                                  if (matchingCards.length > 1) {
+                                    return (
+                                      <span
+                                        className="text-[9px] font-semibold text-[#1e4a36] bg-[#d7eedc] px-2 py-0.5 rounded-full border border-[#b8e0bf]"
+                                        title={`Any size changes here automatically sync to all ${matchingCards.length} photos of "${color.name || 'this color'}"`}
+                                      >
+                                        🔗 Synced ({matchingCards.length} photos)
+                                      </span>
+                                    )
+                                  }
                                   return (
-                                    <span
-                                      className="text-[9px] font-semibold text-[#1e4a36] bg-[#d7eedc] px-2 py-0.5 rounded-full border border-[#b8e0bf]"
-                                      title={`Any size changes here automatically sync to all ${matchingCards.length} photos of "${color.name || 'this color'}"`}
-                                    >
-                                      🔗 Synced ({matchingCards.length} photos)
+                                    <span className="text-[9px] font-medium text-[#6b7770] bg-white px-1.5 py-0.5 rounded border border-[#ded7cb]">
+                                      Color-level
                                     </span>
                                   )
-                                }
-                                return null
-                              })()}
+                                })()
+                              ) : (
+                                <span className="text-[9px] font-semibold text-[#845d1d] bg-[#fef7ea] px-2 py-0.5 rounded-full border border-[#f5dcba] flex items-center gap-1">
+                                  <Camera size={10} />
+                                  <span>Photo-Specific</span>
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex flex-wrap gap-1.5">
@@ -1412,16 +1597,56 @@ export default function ProductsModule({
                                         ? 'bg-[#1c3624] text-white shadow-2xs'
                                         : 'bg-white hover:bg-[#faf6f0] text-[#6b7770] border border-[#ded7cb] hover:border-[#1c3624]'
                                     }`}
-                                    title={`Toggle size ${sz} for ${color.name || 'this color'}`}
+                                    title={`Toggle size ${sz}`}
                                   >
                                     {sz}
                                   </button>
                                 )
                               })}
                             </div>
-                            <p className="text-[10px] text-[#6b7770] leading-tight">
-                              Tap sizes for <strong>{color.name.trim() || 'this color'}</strong>.
-                            </p>
+
+                            {/* Quick Action buttons right on the card */}
+                            <div className="flex items-center justify-between text-[10px] pt-0.5">
+                              <p className="text-[10px] text-[#6b7770] leading-tight">
+                                {currentSizeMode === 'by_photo'
+                                  ? `Sizes apply only to Photo #${idx + 1}.`
+                                  : `Applies to all photos of "${color.name.trim() || 'this color'}".`}
+                              </p>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetAllSizesForColor(color, allSizes)}
+                                  className="text-[9px] text-[#1c3624] hover:underline font-semibold cursor-pointer"
+                                >
+                                  All
+                                </button>
+                                <span className="text-[#ded7cb]">|</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetAllSizesForColor(color, [])}
+                                  className="text-[9px] text-[#8c978f] hover:text-[#b84840] font-semibold cursor-pointer"
+                                >
+                                  Clear
+                                </button>
+                                {idx > 0 && (
+                                  <>
+                                    <span className="text-[#ded7cb]">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const prevSizes =
+                                          editingProduct.colors[idx - 1]?.sizes || editingProduct.sizes
+                                        handleSetAllSizesForColor(color, prevSizes)
+                                      }}
+                                      className="text-[9px] text-[#845d1d] hover:underline font-semibold cursor-pointer"
+                                      title="Copy sizes from previous photo card"
+                                    >
+                                      Copy Prev
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1603,82 +1828,97 @@ export default function ProductsModule({
 
               <span
                 className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
-                  editingProduct.hasColorSizes
+                  currentSizeMode === 'same'
+                    ? 'bg-[#faf6f0] text-[#6b7770] border-[#ded7cb]'
+                    : currentSizeMode === 'by_color'
                     ? 'bg-[#eef7f0] text-[#1c3624] border-[#b8e0bf]'
-                    : 'bg-[#faf6f0] text-[#6b7770] border-[#ded7cb]'
+                    : 'bg-[#fef7ea] text-[#845d1d] border-[#f5dcba]'
                 }`}
               >
-                {editingProduct.hasColorSizes
+                {currentSizeMode === 'same'
+                  ? 'Universal Sizes Mode'
+                  : currentSizeMode === 'by_color'
                   ? 'Color-Specific Mode Active'
-                  : 'Universal Sizes Mode'}
+                  : 'Photo-Specific Mode Active'}
               </span>
             </div>
 
-            {/* Toggle: Same vs Different Sizes per Color */}
+            {/* 3-Mode Selector in Step 5 */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-[#faf8f5] border border-[#ded7cb] rounded-2xl">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-xs sm:text-sm font-bold text-[#142319]">
-                    Different sizes for each color?
+                    Product Sizes Configuration
                   </span>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                      editingProduct.hasColorSizes
+                      currentSizeMode === 'same'
+                        ? 'bg-white text-[#6b7770] border-[#ded7cb]'
+                        : currentSizeMode === 'by_color'
                         ? 'bg-[#eef7f0] text-[#1c3624] border-[#b8e0bf]'
-                        : 'bg-[#faf6f0] text-[#6b7770] border-[#ded7cb]'
+                        : 'bg-[#fef7ea] text-[#845d1d] border-[#f5dcba]'
                     }`}
                   >
-                    {editingProduct.hasColorSizes
-                      ? 'Different Sizes by Color'
-                      : 'Same Sizes for All Colors'}
+                    {currentSizeMode === 'same'
+                      ? 'Same Sizes for All'
+                      : currentSizeMode === 'by_color'
+                      ? 'Different by Color'
+                      : 'Different by Photo'}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#6b7770]">
-                  {editingProduct.hasColorSizes
-                    ? 'Enabled: You can select specific sizes for each color variant below. Photos of the same color automatically stay identical.'
-                    : 'Disabled (Default): All colors share the exact same standard sizes.'}
+                  {currentSizeMode === 'same'
+                    ? 'All colors and photos share standard sizes selected below.'
+                    : currentSizeMode === 'by_color'
+                    ? 'Sizes are customized per color variant. Multiple photos of the same color share the same sizes.'
+                    : 'Sizes are customized per individual photo directly on each image card in Step 3.'}
                 </p>
               </div>
 
-              {/* Toggle Switch */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(editingProduct.hasColorSizes)}
-                onClick={() => {
-                  const next = !editingProduct.hasColorSizes
-                  setEditingProduct({
-                    ...editingProduct,
-                    hasColorSizes: next,
-                    colors: editingProduct.colors.map((c) => ({
-                      ...c,
-                      sizes:
-                        c.sizes && c.sizes.length > 0
-                          ? c.sizes
-                          : editingProduct.sizes && editingProduct.sizes.length > 0
-                          ? [...editingProduct.sizes]
-                          : ['S', 'M', 'L', 'XL', 'XXL'],
-                    })),
-                  })
-                }}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                  editingProduct.hasColorSizes ? 'bg-[#1c3624]' : 'bg-[#ded7cb]'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                    editingProduct.hasColorSizes ? 'translate-x-5' : 'translate-x-0'
+              {/* 3-Segment Switch */}
+              <div className="inline-flex rounded-xl bg-white p-1 border border-[#ded7cb] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSetSizeMode('same')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentSizeMode === 'same'
+                      ? 'bg-[#1c3624] text-white shadow-2xs'
+                      : 'text-[#6b7770] hover:text-[#142319]'
                   }`}
-                />
-              </button>
+                >
+                  Same for All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetSizeMode('by_color')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentSizeMode === 'by_color'
+                      ? 'bg-[#1c3624] text-white shadow-2xs'
+                      : 'text-[#6b7770] hover:text-[#142319]'
+                  }`}
+                >
+                  By Color
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetSizeMode('by_photo')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentSizeMode === 'by_photo'
+                      ? 'bg-[#1c3624] text-white shadow-2xs'
+                      : 'text-[#6b7770] hover:text-[#142319]'
+                  }`}
+                >
+                  By Photo
+                </button>
+              </div>
             </div>
 
-            {/* MODE A: UNIVERSAL SIZES (TOGGLE OFF) */}
-            {!editingProduct.hasColorSizes && (
+            {/* MODE A: UNIVERSAL SIZES (SAME FOR ALL) */}
+            {currentSizeMode === 'same' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#142319]">
-                    Standard Product Sizes (Applied to All Colors)
+                    Standard Product Sizes (Applied to All Photos &amp; Colors)
                   </span>
                   <span className="text-[11px] text-[#6b7770]">
                     Active: {editingProduct.sizes.length} sizes
@@ -1765,8 +2005,8 @@ export default function ProductsModule({
               </div>
             )}
 
-            {/* MODE B: COLOR-SPECIFIC SIZES (TOGGLE ON) */}
-            {editingProduct.hasColorSizes && (
+            {/* MODE B: COLOR-SPECIFIC SIZES (BY_COLOR) */}
+            {currentSizeMode === 'by_color' && (
               <div className="space-y-4">
                 {editingProduct.colors.length === 0 ? (
                   <div className="p-5 bg-[#faf8f5] border border-dashed border-[#ded7cb] rounded-2xl text-center space-y-1.5">
@@ -1898,64 +2138,192 @@ export default function ProductsModule({
                         )
                       })}
                     </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-                    {/* Global New Size Adder (+ Smaller / + Larger) */}
-                    <div className="pt-2 border-t border-[#ebe5da] flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#6b7770]">
-                        Need additional size options (e.g. 4XL, 28, 30)? Add them globally here:
+            {/* MODE C: PHOTO-SPECIFIC SIZES (BY_PHOTO) */}
+            {currentSizeMode === 'by_photo' && (
+              <div className="space-y-4">
+                {editingProduct.colors.length === 0 ? (
+                  <div className="p-5 bg-[#faf8f5] border border-dashed border-[#ded7cb] rounded-2xl text-center space-y-1.5">
+                    <p className="text-xs sm:text-sm font-bold text-[#142319]">
+                      No Product Photos Uploaded Yet
+                    </p>
+                    <p className="text-xs text-[#6b7770] max-w-md mx-auto">
+                      Please upload photos in <strong>Step 3: Media &amp; Colors</strong> above. You can set individual sizes for each photo directly on its upload card.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-[#142319]">
+                        Sizes for Each Individual Photo ({editingProduct.colors.length} photo{editingProduct.colors.length === 1 ? '' : 's'})
                       </span>
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1 bg-[#faf8f5] p-1 rounded-xl border border-dashed border-[#ded7cb]">
-                          <input
-                            type="text"
-                            value={newSizeStart}
-                            onChange={(e) => setNewSizeStart(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault()
-                                handleAddSizeAtStart()
-                              }
-                            }}
-                            placeholder="+ Smaller"
-                            className="w-20 bg-white border border-[#ded7cb] focus:border-[#1c3624] rounded-lg px-2 py-1 text-xs text-[#142319] outline-hidden placeholder-[#8c978f]"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleAddSizeAtStart}
-                            className="px-2 py-1 rounded-lg bg-[#1c3624] hover:bg-[#14281a] text-white text-xs font-bold transition-all cursor-pointer"
-                          >
-                            <Plus size={11} />
-                          </button>
-                        </div>
+                      <span className="text-[11px] text-[#845d1d] font-semibold flex items-center gap-1">
+                        <Camera size={13} />
+                        <span>Each photo card maintains its own independent sizes</span>
+                      </span>
+                    </div>
 
-                        <div className="flex items-center gap-1 bg-[#faf8f5] p-1 rounded-xl border border-dashed border-[#ded7cb]">
-                          <input
-                            type="text"
-                            value={newSizeEnd}
-                            onChange={(e) => setNewSizeEnd(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault()
-                                handleAddSizeAtEnd()
-                              }
-                            }}
-                            placeholder="+ Larger"
-                            className="w-20 bg-white border border-[#ded7cb] focus:border-[#1c3624] rounded-lg px-2 py-1 text-xs text-[#142319] outline-hidden placeholder-[#8c978f]"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleAddSizeAtEnd}
-                            className="px-2 py-1 rounded-lg bg-[#1c3624] hover:bg-[#14281a] text-white text-xs font-bold transition-all cursor-pointer"
+                    <div className="grid grid-cols-1 gap-3">
+                      {editingProduct.colors.map((card, idx) => {
+                        const cardSizes =
+                          card.sizes && card.sizes.length > 0
+                            ? card.sizes
+                            : editingProduct.sizes && editingProduct.sizes.length > 0
+                            ? editingProduct.sizes
+                            : ['S', 'M', 'L', 'XL', 'XXL']
+
+                        return (
+                          <div
+                            key={card.id}
+                            className="bg-[#faf8f5] border border-[#ded7cb] rounded-2xl p-4 space-y-3 hover:border-[#1c3624]/60 transition-all"
                           >
-                            <Plus size={11} />
-                          </button>
-                        </div>
-                      </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebe5da] pb-2.5">
+                              <div className="flex items-center gap-2.5">
+                                {/* Thumbnail */}
+                                <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-[#ded7cb] shrink-0">
+                                  <Image
+                                    src={card.image}
+                                    alt={card.name || 'Photo'}
+                                    fill
+                                    className="object-cover object-top"
+                                    unoptimized
+                                  />
+                                </div>
+
+                                <div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-xs font-bold text-[#142319]">
+                                      Photo #{idx + 1}
+                                    </span>
+                                    {card.imageLabel && (
+                                      <span className="text-[10px] text-[#6b7770]">
+                                        ({card.imageLabel})
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-[#6b7770]">
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                                      style={{ backgroundColor: card.hex || '#1c3624' }}
+                                    />
+                                    <span>{card.name || 'Unnamed Color'}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Quick actions for this photo */}
+                              <div className="flex items-center gap-1.5 text-[10px]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetAllSizesForColor(card, allSizes)}
+                                  className="px-2 py-0.5 rounded-md bg-white border border-[#ded7cb] text-[#1c3624] font-semibold hover:bg-[#eef7f0] transition-colors cursor-pointer"
+                                >
+                                  All Sizes
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetAllSizesForColor(card, [])}
+                                  className="px-2 py-0.5 rounded-md bg-white border border-[#ded7cb] text-[#8c978f] hover:text-[#b84840] font-semibold hover:bg-red-50 transition-colors cursor-pointer"
+                                >
+                                  Clear
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopySizesToAllColors(cardSizes)}
+                                  className="px-2 py-0.5 rounded-md bg-white border border-[#ded7cb] text-[#845d1d] font-semibold hover:bg-[#fdf8ee] transition-colors cursor-pointer"
+                                  title="Copy this photo's sizes to all other photos"
+                                >
+                                  Apply to All Photos
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Size pills for this photo */}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {allSizes.map((sz) => {
+                                const isSelected = cardSizes.includes(sz)
+                                return (
+                                  <button
+                                    key={sz}
+                                    type="button"
+                                    onClick={() => handleToggleColorSize(card, sz)}
+                                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-[#1c3624] text-white shadow-2xs'
+                                        : 'bg-white hover:bg-[#faf6f0] text-[#556358] border border-[#ded7cb] hover:border-[#1c3624]'
+                                    }`}
+                                  >
+                                    {sz}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )}
               </div>
             )}
+
+            {/* Global New Size Adder (+ Smaller / + Larger) */}
+            <div className="pt-2 border-t border-[#ebe5da] flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-[#6b7770]">
+                Need additional size options (e.g. 4XL, 28, 30)? Add them globally here:
+              </span>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 bg-[#faf8f5] p-1 rounded-xl border border-dashed border-[#ded7cb]">
+                  <input
+                    type="text"
+                    value={newSizeStart}
+                    onChange={(e) => setNewSizeStart(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddSizeAtStart()
+                      }
+                    }}
+                    placeholder="+ Smaller"
+                    className="w-20 bg-white border border-[#ded7cb] focus:border-[#1c3624] rounded-lg px-2 py-1 text-xs text-[#142319] outline-hidden placeholder-[#8c978f]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddSizeAtStart}
+                    className="px-2 py-1 rounded-lg bg-[#1c3624] hover:bg-[#14281a] text-white text-xs font-bold transition-all cursor-pointer"
+                  >
+                    <Plus size={11} />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1 bg-[#faf8f5] p-1 rounded-xl border border-dashed border-[#ded7cb]">
+                  <input
+                    type="text"
+                    value={newSizeEnd}
+                    onChange={(e) => setNewSizeEnd(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddSizeAtEnd()
+                      }
+                    }}
+                    placeholder="+ Larger"
+                    className="w-20 bg-white border border-[#ded7cb] focus:border-[#1c3624] rounded-lg px-2 py-1 text-xs text-[#142319] outline-hidden placeholder-[#8c978f]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddSizeAtEnd}
+                    className="px-2 py-1 rounded-lg bg-[#1c3624] hover:bg-[#14281a] text-white text-xs font-bold transition-all cursor-pointer"
+                  >
+                    <Plus size={11} />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* SECTION 6: CUSTOMIZATION & STOREFRONT GUARANTEES */}

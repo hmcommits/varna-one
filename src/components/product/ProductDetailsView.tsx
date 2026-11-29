@@ -122,10 +122,20 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     uniqueColors[0] || colors[0] || { id: 'c1', name: 'Standard', hex: '#1c3624', image: '' }
   )
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0)
 
-  // Dynamically resolve available sizes: color-specific if product.hasColorSizes is enabled, else standard product sizes
+  // Dynamically resolve available sizes: per-photo, per-color, or universal
   const availableSizes = useMemo(() => {
-    if (product.hasColorSizes) {
+    // 1. Photo-specific mode: resolve sizes from the currently active photo
+    if (product.sizeMode === 'by_photo') {
+      const activePhoto = product.colors?.[selectedImageIndex]
+      if (activePhoto?.sizes && activePhoto.sizes.length > 0) {
+        return activePhoto.sizes
+      }
+    }
+
+    // 2. Color-specific mode (sizeMode === 'by_color' or hasColorSizes: true)
+    if (product.sizeMode === 'by_color' || product.hasColorSizes) {
       if (selectedColor?.sizes && selectedColor.sizes.length > 0) {
         return selectedColor.sizes
       }
@@ -139,12 +149,13 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
         return matched.sizes
       }
     }
+
+    // 3. Fallback to universal product sizes
     return product.sizes && product.sizes.length > 0
       ? product.sizes
       : ['S', 'M', 'L', 'XL', 'XXL']
-  }, [product.hasColorSizes, product.sizes, product.colors, selectedColor])
+  }, [product.sizeMode, product.hasColorSizes, product.sizes, product.colors, selectedColor, selectedImageIndex])
 
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [selectedSize, setSelectedSize] = useState(availableSizes[0] || 'M')
   const [quantity, setQuantity] = useState(1)
   const [isBulkOrder, setIsBulkOrder] = useState(false)
@@ -786,11 +797,15 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
                     Select Size:{' '}
                     <span className="text-[#1a2e1a] font-bold">{selectedSize}</span>
                   </label>
-                  {product.hasColorSizes && selectedColor?.name && (
+                  {product.sizeMode === 'by_photo' ? (
+                    <span className="text-[10px] text-[#845d1d] font-semibold bg-[#fef7ea] px-2 py-0.5 rounded-full border border-[#f5dcba]">
+                      Photo #{selectedImageIndex + 1} sizes
+                    </span>
+                  ) : (product.sizeMode === 'by_color' || product.hasColorSizes) && selectedColor?.name ? (
                     <span className="text-[10px] text-[#246b38] font-semibold bg-[#eaf6ec] px-2 py-0.5 rounded-full border border-[#cbe8d1]">
                       {selectedColor.name} sizes
                     </span>
-                  )}
+                  ) : null}
                 </div>
                 <button
                   type="button"
