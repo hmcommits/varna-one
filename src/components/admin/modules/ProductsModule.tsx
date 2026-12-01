@@ -166,6 +166,22 @@ export default function ProductsModule({
     return areCategoriesMatching(p.category, activeCategoryFilter)
   })
 
+  // Open an existing product in the editor with trimmed/canonical category alignment
+  const openProductForEdit = (p: Product) => {
+    const rawCat = (p.category || '').trim()
+    const exactCat = categoriesList.find(
+      (cat) => cat.toLowerCase() === rawCat.toLowerCase()
+    )
+    const normalizedCat =
+      exactCat || categoriesList.find((cat) => areCategoriesMatching(cat, rawCat)) || rawCat
+    setEditingProduct({
+      ...p,
+      category: normalizedCat,
+      colors: Array.isArray(p.colors) ? p.colors.map((c) => ({ ...c })) : [],
+    })
+    setIsCreating(false)
+  }
+
   // ----------------------------------------------------
   // MULTI-IMAGE UPLOAD ENGINE (Concurrent with 0ms local preview)
   // ----------------------------------------------------
@@ -684,12 +700,15 @@ export default function ProductsModule({
   const handleSaveProductForm = async () => {
     if (!editingProduct) return
 
-    if (!editingProduct.name.trim()) {
+    const trimmedName = editingProduct.name.trim()
+    const trimmedCategory = (editingProduct.category || '').trim()
+
+    if (!trimmedName) {
       alert('Please enter a product title.')
       return
     }
 
-    if (!editingProduct.category || !editingProduct.category.trim()) {
+    if (!trimmedCategory) {
       alert('Please select a category.')
       return
     }
@@ -712,19 +731,28 @@ export default function ProductsModule({
       return
     }
 
-    // Reconcile pricing according to priceMode
+    // Build a clean copy so React state is never mutated in place
     const priceMode = resolvePriceMode(editingProduct)
-    editingProduct.priceMode = priceMode
-    editingProduct.hasColorPricing = priceMode !== 'same'
+    const sizeMode = resolveSizeMode(editingProduct)
+    const productToSave: Product = {
+      ...editingProduct,
+      name: trimmedName,
+      category: trimmedCategory,
+      priceMode,
+      hasColorPricing: priceMode !== 'same',
+      sizeMode,
+      hasColorSizes: sizeMode !== 'same',
+      colors: editingProduct.colors.map((c) => ({ ...c })),
+    }
 
     if (priceMode === 'by_color') {
-      const missingPriceColor = editingProduct.colors.find((c) => !c.price || c.price <= 0)
+      const missingPriceColor = productToSave.colors.find((c) => !c.price || c.price <= 0)
       if (missingPriceColor) {
         alert(`Please enter a valid selling price for the color "${missingPriceColor.name}".`)
         return
       }
       // Reconcile prices across identical colors
-      const resolvedColors = [...editingProduct.colors]
+      const resolvedColors = [...productToSave.colors]
       for (let i = 0; i < resolvedColors.length; i++) {
         const target = resolvedColors[i]
         const fallbackPrice = target.price || 0
@@ -739,64 +767,59 @@ export default function ProductsModule({
           }
         }
       }
-      editingProduct.colors = resolvedColors
+      productToSave.colors = resolvedColors
 
       // Ensure product level fallback price is never left at 0
-      const validPrices = editingProduct.colors.map((c) => c.price || 0).filter((p) => p > 0)
-      if (validPrices.length > 0 && (!editingProduct.price || editingProduct.price === 0)) {
-        editingProduct.price = validPrices[0]
+      const validPrices = productToSave.colors.map((c) => c.price || 0).filter((p) => p > 0)
+      if (validPrices.length > 0 && (!productToSave.price || productToSave.price === 0)) {
+        productToSave.price = validPrices[0]
       }
-      const validOrig = editingProduct.colors.map((c) => c.originalPrice || 0).filter((p) => p > 0)
-      if (validOrig.length > 0 && (!editingProduct.originalPrice || editingProduct.originalPrice === 0)) {
-        editingProduct.originalPrice = validOrig[0]
+      const validOrig = productToSave.colors.map((c) => c.originalPrice || 0).filter((p) => p > 0)
+      if (validOrig.length > 0 && (!productToSave.originalPrice || productToSave.originalPrice === 0)) {
+        productToSave.originalPrice = validOrig[0]
       }
     } else if (priceMode === 'by_photo') {
-      const missingPricePhotoIdx = editingProduct.colors.findIndex((c) => !c.price || c.price <= 0)
+      const missingPricePhotoIdx = productToSave.colors.findIndex((c) => !c.price || c.price <= 0)
       if (missingPricePhotoIdx !== -1) {
         alert(
           `Please enter a valid selling price for Photo #${missingPricePhotoIdx + 1} (${
-            editingProduct.colors[missingPricePhotoIdx].name || 'Photo'
+            productToSave.colors[missingPricePhotoIdx].name || 'Photo'
           }).`
         )
         return
       }
       // Ensure product level fallback price is never left at 0
-      const validPrices = editingProduct.colors.map((c) => c.price || 0).filter((p) => p > 0)
-      if (validPrices.length > 0 && (!editingProduct.price || editingProduct.price === 0)) {
-        editingProduct.price = validPrices[0]
+      const validPrices = productToSave.colors.map((c) => c.price || 0).filter((p) => p > 0)
+      if (validPrices.length > 0 && (!productToSave.price || productToSave.price === 0)) {
+        productToSave.price = validPrices[0]
       }
-      const validOrig = editingProduct.colors.map((c) => c.originalPrice || 0).filter((p) => p > 0)
-      if (validOrig.length > 0 && (!editingProduct.originalPrice || editingProduct.originalPrice === 0)) {
-        editingProduct.originalPrice = validOrig[0]
+      const validOrig = productToSave.colors.map((c) => c.originalPrice || 0).filter((p) => p > 0)
+      if (validOrig.length > 0 && (!productToSave.originalPrice || productToSave.originalPrice === 0)) {
+        productToSave.originalPrice = validOrig[0]
       }
     } else {
-      if (!editingProduct.price || editingProduct.price <= 0) {
-        if (editingProduct.colors[0]?.price) {
-          editingProduct.price = editingProduct.colors[0].price
+      if (!productToSave.price || productToSave.price <= 0) {
+        if (productToSave.colors[0]?.price) {
+          productToSave.price = productToSave.colors[0].price
         } else {
           alert('Please enter a selling price.')
           return
         }
       }
-      if (!editingProduct.originalPrice || editingProduct.originalPrice <= 0) {
-        editingProduct.originalPrice = editingProduct.price
+      if (!productToSave.originalPrice || productToSave.originalPrice <= 0) {
+        productToSave.originalPrice = productToSave.price
       }
     }
 
-    // Reconcile sizes according to sizeMode
-    const mode = resolveSizeMode(editingProduct)
-    editingProduct.sizeMode = mode
-    editingProduct.hasColorSizes = mode !== 'same'
-
-    if (mode === 'by_color') {
-      const resolvedColors = [...editingProduct.colors]
+    if (sizeMode === 'by_color') {
+      const resolvedColors = [...productToSave.colors]
       for (let i = 0; i < resolvedColors.length; i++) {
         const target = resolvedColors[i]
         const fallbackSizes =
           target.sizes && target.sizes.length > 0
             ? target.sizes
-            : editingProduct.sizes && editingProduct.sizes.length > 0
-            ? editingProduct.sizes
+            : productToSave.sizes && productToSave.sizes.length > 0
+            ? productToSave.sizes
             : ['S', 'M', 'L', 'XL', 'XXL']
 
         for (let j = 0; j < resolvedColors.length; j++) {
@@ -808,28 +831,28 @@ export default function ProductsModule({
           }
         }
       }
-      editingProduct.colors = resolvedColors
-    } else if (mode === 'by_photo') {
-      editingProduct.colors = editingProduct.colors.map((c) => ({
+      productToSave.colors = resolvedColors
+    } else if (sizeMode === 'by_photo') {
+      productToSave.colors = productToSave.colors.map((c) => ({
         ...c,
         sizes:
           c.sizes && c.sizes.length > 0
             ? c.sizes
-            : editingProduct.sizes && editingProduct.sizes.length > 0
-            ? [...editingProduct.sizes]
+            : productToSave.sizes && productToSave.sizes.length > 0
+            ? [...productToSave.sizes]
             : ['S', 'M', 'L', 'XL', 'XXL'],
       }))
     }
 
     const existing = draft.products || []
-    const index = existing.findIndex((p) => p.id === editingProduct.id)
+    const index = existing.findIndex((p) => p.id === productToSave.id)
 
     let nextProducts: Product[]
     if (index >= 0) {
       nextProducts = [...existing]
-      nextProducts[index] = editingProduct
+      nextProducts[index] = productToSave
     } else {
-      nextProducts = [editingProduct, ...existing]
+      nextProducts = [productToSave, ...existing]
     }
 
     const nextDraft = {
@@ -972,6 +995,12 @@ export default function ProductsModule({
                       {cat}
                     </option>
                   ))}
+                  {editingProduct.category &&
+                    !categoriesList.includes(editingProduct.category) && (
+                      <option value={editingProduct.category} className="text-[#142319]">
+                        {editingProduct.category}
+                      </option>
+                    )}
                 </select>
               </div>
 
@@ -3304,10 +3333,7 @@ export default function ProductsModule({
                   return (
                     <tr
                       key={p.id}
-                      onClick={() => {
-                        setEditingProduct(p)
-                        setIsCreating(false)
-                      }}
+                      onClick={() => openProductForEdit(p)}
                       className="hover:bg-[#faf6f0] transition-colors cursor-pointer group"
                       title="Click anywhere on product to edit"
                     >
@@ -3447,8 +3473,7 @@ export default function ProductsModule({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation()
-                              setEditingProduct(p)
-                              setIsCreating(false)
+                              openProductForEdit(p)
                             }}
                             className="p-1.5 rounded-lg text-[#556358] hover:text-[#1c3624] hover:bg-[#faf6f0] transition-colors cursor-pointer"
                             title="Edit Product"

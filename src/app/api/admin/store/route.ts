@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { getMongoDb } from '@/lib/mongodb'
 import { defaultStoreData } from '@/data/defaultStoreData'
 import fs from 'fs'
@@ -12,10 +13,6 @@ export const maxDuration = 15
 
 const LOCAL_STORE_FILE = path.join(process.cwd(), 'src', 'data', 'store.json')
 const isVercel = Boolean(process.env.VERCEL)
-
-// High-speed in-memory cache for visitor store reads (0ms response time)
-let inMemoryStoreCache: { data: any; timestamp: number } | null = null
-const CACHE_TTL_MS = 30 * 1000 // 30 seconds cache
 
 function readLocalStore(): StoreState | null {
   try {
@@ -78,13 +75,6 @@ export async function GET(req: Request) {
     const providedToken =
       req.headers.get('x-admin-token') ||
       req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-
-    // Fast path for public visitors: return in-memory cached store in 0.1ms
-    if (!providedToken && inMemoryStoreCache && Date.now() - inMemoryStoreCache.timestamp < CACHE_TTL_MS) {
-      return NextResponse.json(inMemoryStoreCache.data, {
-        headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=59' },
-      })
-    }
 
     const db = await getMongoDb()
 
@@ -151,12 +141,12 @@ export async function GET(req: Request) {
     // Sanitize: strip passcode from public storefront responses
     const responseData = isAdmin ? storeData : sanitizeForPublic(storeData)
 
-    if (!isAdmin) {
-      inMemoryStoreCache = { data: responseData, timestamp: Date.now() }
-    }
-
     return NextResponse.json(responseData, {
-      headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=59' },
+      headers: {
+        'Cache-Control': isAdmin
+          ? 'private, no-store, max-age=0'
+          : 'no-store, max-age=0, must-revalidate',
+      },
     })
   } catch (err) {
     console.error('Error fetching store state:', err)
@@ -246,8 +236,14 @@ export async function POST(req: Request) {
     // Also persist to local file if possible (local dev)
     writeLocalStore(reconciledBody)
 
-    // Invalidate public store cache so merchant updates are visible immediately
-    inMemoryStoreCache = null
+    // Invalidate Next.js route caches so storefront SSR & metadata update immediately
+    try {
+      revalidatePath('/', 'layout')
+      revalidatePath('/products')
+      revalidatePath('/products/[id]', 'page')
+    } catch {
+      // Safe no-op outside Next request lifecycle
+    }
 
     return NextResponse.json({
       success: true,

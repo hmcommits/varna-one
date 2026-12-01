@@ -104,8 +104,8 @@ export default function CategoriesModule({
     const targetTitle = targetCat?.title || 'this category'
 
     // Check if any products in inventory currently belong to this category
-    const assignedProducts = (draft.products || []).filter(
-      (p) => p.category?.trim().toLowerCase() === targetCat?.title?.trim().toLowerCase()
+    const assignedProducts = (draft.products || []).filter((p) =>
+      areCategoriesMatching(p.category, targetCat?.title)
     )
 
     let confirmMessage = `Are you sure you want to delete category "${targetTitle}"?`

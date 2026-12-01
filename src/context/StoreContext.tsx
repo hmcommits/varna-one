@@ -164,7 +164,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           headers['x-admin-token'] = adminToken
         }
 
-        const res = await fetch('/api/admin/store', { headers })
+        const res = await fetch('/api/admin/store', { headers, cache: 'no-store' })
         if (res.ok) {
           const rawRemote: StoreState = await res.json()
           if (rawRemote && rawRemote.products) {
@@ -203,10 +203,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setIsSaving(true)
     try {
       const dataToSave = overrideDraft || draft
-      const updatedDraft = {
+      const updatedDraft = sanitizeStoreLogo({
         ...dataToSave,
         lastUpdated: new Date().toISOString(),
-      }
+      })
 
       const adminToken =
         getAdminToken() ||
