@@ -6,6 +6,7 @@ import fs from 'fs'
 import path from 'path'
 import { StoreState } from '@/types/store'
 import { reconcileStoreCategories } from '@/lib/categoryUtils'
+import { authenticateAdminRequest } from '@/lib/adminServerAuth'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -43,11 +44,11 @@ function writeLocalStore(state: StoreState): boolean {
 }
 
 /**
- * Strips the admin passcode from the store data before sending to
- * unauthenticated visitors. The storefront never needs the passcode.
+ * Strips both the admin passcode/hash AND customer enquiry PII before sending
+ * store data to unauthenticated public storefront visitors.
  */
 function sanitizeForPublic(data: any): any {
-  const sanitized = { ...data }
+  const sanitized = { ...data, enquiries: [] }
   if (sanitized.settings) {
     sanitized.settings = { ...sanitized.settings }
     delete sanitized.settings.passcode
@@ -56,26 +57,20 @@ function sanitizeForPublic(data: any): any {
 }
 
 /**
- * Checks if the provided token matches the master secret or the store passcode.
+ * Strips the passcode/hash even for authenticated admin reads so passwords
+ * never leave the server. Keeps enquiries intact for dashboard/orders views.
  */
-function isAuthenticated(providedToken: string | null, storePasscode: string): boolean {
-  if (!providedToken) return false
-  const token = providedToken.trim()
-  const masterSecret = (process.env.ADMIN_SECRET_KEY || process.env.ADMIN_SECRET || '').trim()
-  if (masterSecret && token === masterSecret) {
-    return true
+function sanitizeForAdmin(data: any): any {
+  const sanitized = { ...data }
+  if (sanitized.settings) {
+    sanitized.settings = { ...sanitized.settings }
+    delete sanitized.settings.passcode
   }
-  if (!storePasscode) return false
-  return token === storePasscode.trim()
+  return sanitized
 }
 
 export async function GET(req: Request) {
   try {
-    // Check if request is from an authenticated admin
-    const providedToken =
-      req.headers.get('x-admin-token') ||
-      req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-
     const db = await getMongoDb()
 
     let storeData: any = null
@@ -99,14 +94,7 @@ export async function GET(req: Request) {
       storeData = readLocalStore() || defaultStoreData
     }
 
-    // Resolve store-configured passcode
-    const storePasscode =
-      process.env.ADMIN_PASSCODE ||
-      storeData?.settings?.passcode ||
-      defaultStoreData.settings.passcode ||
-      'varna2026'
-
-    const isAdmin = isAuthenticated(providedToken || null, storePasscode)
+    const { isAdmin } = await authenticateAdminRequest(req, { db, storeData })
 
     // Ensure stale emblem, raw fabric photo, or older boxed logo is replaced with transparent brandmark
     if (
@@ -138,8 +126,8 @@ export async function GET(req: Request) {
     // Reconcile and normalize product categories against active store categories
     storeData = reconcileStoreCategories(storeData)
 
-    // Sanitize: strip passcode from public storefront responses
-    const responseData = isAdmin ? storeData : sanitizeForPublic(storeData)
+    // Strip passcode everywhere, and strip customer enquiry PII from public storefront responses
+    const responseData = isAdmin ? sanitizeForAdmin(storeData) : sanitizeForPublic(storeData)
 
     return NextResponse.json(responseData, {
       headers: {
@@ -156,50 +144,46 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const providedToken =
-      req.headers.get('x-admin-token') ||
-      req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-
-    const token = (providedToken || '').trim()
-    const masterSecret = (process.env.ADMIN_SECRET_KEY || process.env.ADMIN_SECRET || '').trim()
-    const isMaster = Boolean(masterSecret && token === masterSecret)
-
     // For POST saves, allow up to 8000ms for connection to ensure data is safely persisted
     const db = await getMongoDb(8000)
 
-    // Determine expected passcode from env, MongoDB, or local config
-    let storePasscode = process.env.ADMIN_PASSCODE || ''
-
-    if (!storePasscode) {
-      if (db) {
-        const existing = await db
-          .collection('config')
-          .findOne({ _id: 'store_config' as any })
-        storePasscode =
-          existing?.settings?.passcode ||
-          defaultStoreData.settings.passcode ||
-          'varna2026'
-      } else {
-        const local = readLocalStore()
-        storePasscode =
-          local?.settings?.passcode ||
-          defaultStoreData.settings.passcode ||
-          'varna2026'
-      }
+    let existingSnapshot: any = null
+    if (db) {
+      existingSnapshot = await db.collection('config').findOne({ _id: 'store_config' as any })
+    } else {
+      existingSnapshot = readLocalStore()
     }
 
-    const isAuthorized = isMaster || Boolean(token && token === storePasscode.trim())
+    const { isAdmin, storePasscode } = await authenticateAdminRequest(req, {
+      db,
+      storeData: existingSnapshot,
+    })
 
     // Security Gate: Reject unauthenticated requests
-    if (!isAuthorized) {
+    if (!isAdmin) {
       return NextResponse.json(
-        { error: 'Unauthorized: Invalid or missing administrator authorization token' },
+        { error: 'Unauthorized: Invalid or missing administrator session' },
         { status: 401 }
       )
     }
 
     const body: StoreState = await req.json()
     body.lastUpdated = new Date().toISOString()
+
+    // Ensure server-side passcode/hash is ALWAYS preserved (never wiped or set via generic store save)
+    body.settings = {
+      ...(body.settings || ({} as any)),
+      passcode: existingSnapshot?.settings?.passcode || storePasscode,
+    }
+
+    // Prevent stale empty enquiries list from wiping existing customer enquiries
+    if (
+      (!Array.isArray(body.enquiries) || body.enquiries.length === 0) &&
+      Array.isArray(existingSnapshot?.enquiries) &&
+      existingSnapshot.enquiries.length > 0
+    ) {
+      body.enquiries = existingSnapshot.enquiries
+    }
 
     // Ensure category titles and product categories are cleanly trimmed before persisting
     if (body.categories && Array.isArray(body.categories)) {

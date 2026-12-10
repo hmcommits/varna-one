@@ -23,7 +23,11 @@ export function getSiteUrl(): string {
 
 function sanitizeServerStore(data: StoreState): StoreState {
   if (!data) return data
-  const cleaned = { ...data }
+  const cleaned = { ...data, enquiries: [] }
+  if (cleaned.settings) {
+    cleaned.settings = { ...cleaned.settings }
+    delete (cleaned.settings as any).passcode
+  }
   if (cleaned.categories && Array.isArray(cleaned.categories)) {
     cleaned.categories = cleaned.categories.map((c) => ({
       ...c,

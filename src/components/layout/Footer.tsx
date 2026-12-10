@@ -1,5 +1,5 @@
 'use client'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
@@ -46,10 +46,6 @@ export default function Footer() {
   const { activeStore, selectCatalogFilter } = useStore()
   const [tapCount, setTapCount] = useState(0)
   const tapTimerRef = useRef<NodeJS.Timeout | null>(null)
-
-  useEffect(() => {
-    router.prefetch('/admin/login')
-  }, [router])
 
   const handleShopLinkClick = (label: string, e: React.MouseEvent) => {
     e.preventDefault()
@@ -130,7 +126,14 @@ export default function Footer() {
 
     if (next >= 5) {
       setTapCount(0)
-      router.push('/admin/login')
+      fetch('/api/admin/auth', { cache: 'no-store', credentials: 'include' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          router.push(data?.authenticated ? '/admin' : '/admin/login')
+        })
+        .catch(() => {
+          router.push('/admin/login')
+        })
       return
     }
 

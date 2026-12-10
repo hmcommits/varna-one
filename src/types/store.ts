@@ -204,7 +204,7 @@ export interface StoreSettings {
   studioAddress: string
   copyrightText: string
   logoUrl: string
-  passcode: string
+  passcode?: string
   storeStatus: 'Online' | 'Flash Sale' | 'Maintenance'
   instagramHandle?: string
   instagramUrl?: string

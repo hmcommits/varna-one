@@ -6,7 +6,6 @@ const nextConfig = {
   images: {
     formats: ['image/webp'],
     minimumCacheTTL: 31536000,
-    dangerouslyAllowSVG: true,
     remotePatterns: [
       {
         protocol: 'https',

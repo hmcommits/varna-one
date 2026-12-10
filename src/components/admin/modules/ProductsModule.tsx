@@ -191,13 +191,6 @@ export default function ProductsModule({
     setUploading(true)
     setUploadingCount(files.length)
 
-    const adminToken =
-      (typeof window !== 'undefined'
-        ? sessionStorage.getItem('varna_admin_token')
-        : null) ||
-      draft.settings?.passcode ||
-      'varna2026'
-
     // Instant local previews (0ms latency UI feedback)
     const tempVariants: Array<{
       tempId: string
@@ -238,7 +231,7 @@ export default function ProductsModule({
       try {
         const res = await fetch('/api/admin/upload', {
           method: 'POST',
-          headers: { 'x-admin-token': adminToken },
+          credentials: 'include',
           body: formData,
         })
         if (!res.ok) throw new Error('Upload failed')

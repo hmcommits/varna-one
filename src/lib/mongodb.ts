@@ -6,7 +6,8 @@ const options = {
   serverSelectionTimeoutMS: 5000, // 5000ms gives serverless cold starts plenty of time
   connectTimeoutMS: 8000,
   tls: true,
-  tlsAllowInvalidCertificates: true, // Prevents Windows/OpenSSL 3.0 TLS alert 80 handshakes
+  // Enforce strict certificate validation on Vercel production; only relax locally for Windows OpenSSL 3.0 dev quirk
+  tlsAllowInvalidCertificates: !process.env.VERCEL,
 }
 
 declare global {

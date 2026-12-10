@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getMongoDb } from '@/lib/mongodb'
 import { EnquiryItem } from '@/types/store'
+import { authenticateAdminRequest } from '@/lib/adminServerAuth'
 import fs from 'fs'
 import path from 'path'
 
@@ -100,6 +101,15 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const db = await getMongoDb()
+    const { isAdmin } = await authenticateAdminRequest(req, { db })
+    if (!isAdmin) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Administrator session required' },
+        { status: 401 }
+      )
+    }
+
     const { id, status, completed } = await req.json()
     if (!id) {
       return NextResponse.json({ error: 'Missing enquiry id' }, { status: 400 })
@@ -109,7 +119,6 @@ export async function PATCH(req: Request) {
     if (status !== undefined) updateFields.status = status
     if (completed !== undefined) updateFields.completed = completed
 
-    const db = await getMongoDb()
     if (db) {
       await db.collection('enquiries').updateOne({ id }, { $set: updateFields })
       // Update inside config.enquiries array
@@ -140,13 +149,21 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const db = await getMongoDb()
+    const { isAdmin } = await authenticateAdminRequest(req, { db })
+    if (!isAdmin) {
+      return NextResponse.json(
+        { error: 'Unauthorized: Administrator session required' },
+        { status: 401 }
+      )
+    }
+
     const { searchParams } = new URL(req.url)
     const id = searchParams.get('id')
     if (!id) {
       return NextResponse.json({ error: 'Missing enquiry id' }, { status: 400 })
     }
 
-    const db = await getMongoDb()
     if (db) {
       await db.collection('enquiries').deleteOne({ id })
       await db.collection('config').updateOne(

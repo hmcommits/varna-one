@@ -20,6 +20,11 @@ const DEFAULT_BRAND_LOGO =
 function sanitizeStoreLogo(data: StoreState): StoreState {
   if (!data) return data
   let cleaned = { ...data }
+  if (cleaned.settings) {
+    const restSettings = { ...cleaned.settings }
+    delete restSettings.passcode
+    cleaned = { ...cleaned, settings: restSettings }
+  }
   const currentLogo = cleaned.settings?.logoUrl || ''
   if (!currentLogo || OLD_LOGOS.some((old) => currentLogo.includes(old))) {
     cleaned = {
@@ -46,6 +51,20 @@ function sanitizeStoreLogo(data: StoreState): StoreState {
   return cleaned
 }
 
+/**
+ * Strips private customer enquiries and secrets before persisting public catalog cache in localStorage.
+ */
+function sanitizeForLocalCache(data: StoreState): StoreState {
+  const cleaned = sanitizeStoreLogo(data)
+  const settings = cleaned.settings ? { ...cleaned.settings } : cleaned.settings
+  if (settings) delete settings.passcode
+  return {
+    ...cleaned,
+    settings,
+    enquiries: [],
+  }
+}
+
 export interface ActiveViewingProduct {
   productId: string
   name: string
@@ -69,6 +88,7 @@ interface StoreContextType {
   isLoading: boolean
   globalPreviewMode: boolean
   setGlobalPreviewMode: (enabled: boolean) => void
+  refreshStore: () => Promise<StoreState | null>
   updateDraft: (updater: (prev: StoreState) => StoreState) => void
   saveDraft: (overrideDraft?: StoreState) => Promise<boolean>
   discardDraft: () => void
@@ -85,24 +105,6 @@ interface StoreContextType {
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined)
-
-/**
- * Returns the admin token from sessionStorage if authenticated.
- * Safe for all browsers — returns null when sessionStorage is unavailable.
- */
-function getAdminToken(): string | null {
-  try {
-    if (typeof window !== 'undefined') {
-      const isAuth = sessionStorage.getItem('varna_admin_session') === 'true'
-      if (isAuth) {
-        return sessionStorage.getItem('varna_admin_token')
-      }
-    }
-  } catch {
-    // sessionStorage may throw in some restricted contexts (e.g. cross-origin iframes)
-  }
-  return null
-}
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<StoreState>(defaultStoreData)
@@ -125,9 +127,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const refreshStore = useCallback(async (): Promise<StoreState | null> => {
+    try {
+      const res = await fetch('/api/admin/store', {
+        cache: 'no-store',
+        credentials: 'include',
+      })
+      if (res.ok) {
+        const rawRemote: StoreState = await res.json()
+        if (rawRemote && rawRemote.products) {
+          const remoteData = sanitizeStoreLogo(rawRemote)
+          setStore(remoteData)
+          setDraft(remoteData)
+          try {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(
+                LOCAL_STORAGE_KEY,
+                JSON.stringify(sanitizeForLocalCache(remoteData))
+              )
+            }
+          } catch {
+            // localStorage may be full or restricted in some browsers
+          }
+          return remoteData
+        }
+      }
+    } catch (err) {
+      console.warn('Could not fetch from server API, using local fallback:', err)
+    }
+    return null
+  }, [])
+
   // 1. Initial Load: Stale-While-Revalidate (Instant 0ms first-time and returning load speed)
   useEffect(() => {
-    // Immediate 0ms synchronous local hydration: use localStorage if available, or defaultStoreData
     let initialSeed = defaultStoreData
     try {
       if (typeof window !== 'undefined') {
@@ -148,46 +180,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // LocalStorage access restricted or invalid JSON
     }
 
-    // Instantly hydrate storefront so first-time visitors see products in 0ms without waiting
-    const cleanInitial = sanitizeStoreLogo(initialSeed)
+    const cleanInitial = sanitizeForLocalCache(initialSeed)
     setStore(cleanInitial)
     setDraft(cleanInitial)
     setIsLoading(false)
 
-    async function loadInitialData() {
-      try {
-        // If admin is authenticated, send token so server returns full data
-        // (including settings.passcode needed for password change in SettingsModule)
-        const adminToken = getAdminToken()
-        const headers: Record<string, string> = {}
-        if (adminToken) {
-          headers['x-admin-token'] = adminToken
-        }
-
-        const res = await fetch('/api/admin/store', { headers, cache: 'no-store' })
-        if (res.ok) {
-          const rawRemote: StoreState = await res.json()
-          if (rawRemote && rawRemote.products) {
-            const remoteData = sanitizeStoreLogo(rawRemote)
-            setStore(remoteData)
-            setDraft(remoteData)
-            try {
-              if (typeof window !== 'undefined') {
-                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(remoteData))
-              }
-            } catch {
-              // localStorage may be full or restricted in some browsers
-            }
-            return
-          }
-        }
-      } catch (err) {
-        console.warn('Could not fetch from server API, using local fallback:', err)
-      }
-    }
-
-    loadInitialData()
-  }, [])
+    refreshStore()
+  }, [refreshStore])
 
   // 2. Update Draft (In-memory staging buffer)
   const updateDraft = useCallback((updater: (prev: StoreState) => StoreState) => {
@@ -198,7 +197,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
-  // 3. Save Draft -> Commit to Server API (MongoDB Atlas) & LocalStorage
+  // 3. Save Draft -> Commit to Server API (MongoDB Atlas) & LocalStorage (cookie-authenticated)
   const saveDraft = useCallback(async (overrideDraft?: StoreState): Promise<boolean> => {
     setIsSaving(true)
     try {
@@ -208,16 +207,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         lastUpdated: new Date().toISOString(),
       })
 
-      const adminToken =
-        getAdminToken() ||
-        updatedDraft.settings?.passcode ||
-        'varna2026'
-
       const res = await fetch('/api/admin/store', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-token': adminToken,
         },
         body: JSON.stringify(updatedDraft),
       })
@@ -228,7 +222,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setIsDirty(false)
         try {
           if (typeof window !== 'undefined') {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedDraft))
+            localStorage.setItem(
+              LOCAL_STORAGE_KEY,
+              JSON.stringify(sanitizeForLocalCache(updatedDraft))
+            )
           }
         } catch {
           // localStorage quota exceeded — non-fatal
@@ -314,7 +311,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   // The active store consumed by components:
-  // If globalPreviewMode is ON, we show the draft state; otherwise published store state!
   const activeStore = globalPreviewMode ? draft : store
 
   return (
@@ -327,6 +323,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         globalPreviewMode,
         setGlobalPreviewMode,
+        refreshStore,
         updateDraft,
         saveDraft,
         discardDraft,

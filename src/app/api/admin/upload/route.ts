@@ -1,64 +1,23 @@
 import { NextResponse } from 'next/server'
 import { processAndUploadImage } from '@/lib/cloudinary'
 import { getMongoDb } from '@/lib/mongodb'
-import { defaultStoreData } from '@/data/defaultStoreData'
-import fs from 'fs'
-import path from 'path'
-import { StoreState } from '@/types/store'
+import { authenticateAdminRequest } from '@/lib/adminServerAuth'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 15
 
-const LOCAL_STORE_FILE = path.join(process.cwd(), 'src', 'data', 'store.json')
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB ceiling
-
-function readLocalPasscode(): string {
-  try {
-    if (fs.existsSync(LOCAL_STORE_FILE)) {
-      const data = fs.readFileSync(LOCAL_STORE_FILE, 'utf-8')
-      const parsed: StoreState = JSON.parse(data)
-      if (parsed.settings?.passcode) return parsed.settings.passcode
-    }
-  } catch {
-    // fallback
-  }
-  return defaultStoreData.settings.passcode || 'varna2026'
-}
 
 export async function POST(req: Request) {
   try {
-    // 1. Authentication check
-    const providedToken =
-      req.headers.get('x-admin-token') ||
-      req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-
-    const token = (providedToken || '').trim()
-    const masterSecret = (process.env.ADMIN_SECRET_KEY || process.env.ADMIN_SECRET || '').trim()
-    const isMaster = Boolean(masterSecret && token === masterSecret)
-
+    // 1. Authentication check (signed HttpOnly cookie or server token)
     const db = await getMongoDb()
-    let storePasscode = process.env.ADMIN_PASSCODE || ''
+    const { isAdmin } = await authenticateAdminRequest(req, { db })
 
-    if (!storePasscode) {
-      if (db) {
-        const existing = await db
-          .collection('config')
-          .findOne({ _id: 'store_config' as any })
-        storePasscode =
-          existing?.settings?.passcode ||
-          defaultStoreData.settings.passcode ||
-          'varna2026'
-      } else {
-        storePasscode = readLocalPasscode()
-      }
-    }
-
-    const isAuthorized = isMaster || Boolean(token && token === storePasscode.trim())
-
-    if (!isAuthorized) {
+    if (!isAdmin) {
       return NextResponse.json(
-        { error: 'Unauthorized: Invalid or missing administrator authorization token' },
+        { error: 'Unauthorized: Invalid or missing administrator session' },
         { status: 401 }
       )
     }
