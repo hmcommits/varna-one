@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { useStore } from '@/context/StoreContext'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -772,7 +773,7 @@ export default function AdminDashboardPage() {
                                   <div className="flex items-center gap-2.5">
                                     <div className="relative w-8 h-10 rounded-lg overflow-hidden bg-[#faf5ee] border border-[#ded7cb] shrink-0">
                                       <Image
-                                        src={thumb}
+                                        src={getOptimizedCardImageUrl(thumb)}
                                         alt={p.name}
                                         fill
                                         className="object-cover"
@@ -818,7 +819,7 @@ export default function AdminDashboardPage() {
                                 <div className="flex items-center gap-2.5">
                                   <div className="relative w-8 h-8 rounded-lg overflow-hidden bg-[#faf5ee] border border-[#ded7cb] shrink-0">
                                     <Image
-                                      src={c.image}
+                                      src={getOptimizedCardImageUrl(c.image)}
                                       alt={c.title}
                                       fill
                                       className="object-cover"

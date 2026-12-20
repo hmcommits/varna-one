@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react'
 import Image from 'next/image'
 import { useStore } from '@/context/StoreContext'
 import { DeliveryAddress } from '@/types/store'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   Download,
   Trash2,
@@ -603,7 +604,7 @@ Address Type: ${addr.addressType}`
                               {item.image && (
                                 <div className="relative w-12 h-14 rounded-lg overflow-hidden bg-white border border-[#ebe5da] flex-shrink-0">
                                   <Image
-                                    src={item.image}
+                                    src={getOptimizedCardImageUrl(item.image)}
                                     alt={item.name}
                                     fill
                                     sizes="48px"

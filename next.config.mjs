@@ -4,8 +4,9 @@ const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   images: {
-    formats: ['image/webp'],
-    minimumCacheTTL: 31536000,
+    // Serve pre-optimized WebP & Cloudinary CDN URLs directly so Vercel Hobby's
+    // 5K image transformation quota is never consumed.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',

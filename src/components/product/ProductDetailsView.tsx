@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   Star,
   Truck,
@@ -554,7 +555,7 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
                   aria-label={`View ${img.label}`}
                 >
                   <Image
-                    src={img.src}
+                    src={getOptimizedCardImageUrl(img.src)}
                     alt={img.alt}
                     fill
                     sizes="96px"
@@ -1365,10 +1366,10 @@ export default function ProductDetailsView({ productId }: ProductDetailsViewProp
                 >
                   <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#f0ece4] shrink-0 block">
                     <Image
-                      src={
+                      src={getOptimizedCardImageUrl(
                         p.colors?.[0]?.image ||
-                        'https://res.cloudinary.com/o6jv6xte/image/upload/v1793532655/varna_store/products/linen-shirt-terracotta.webp'
-                      }
+                          'https://res.cloudinary.com/o6jv6xte/image/upload/v1793532655/varna_store/products/linen-shirt-terracotta.webp'
+                      )}
                       alt={p.name}
                       fill
                       sizes="64px"

@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { useStore } from '@/context/StoreContext'
 import { CategoryItem } from '@/types/store'
 import { areCategoriesMatching } from '@/lib/categoryUtils'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   Plus,
   Eye,
@@ -255,7 +256,7 @@ export default function CategoriesModule({
               <div className="relative aspect-[4/3] min-h-[140px] rounded-2xl overflow-hidden bg-[#faf5ee] mb-3.5 border border-[#ded7cb]">
                 {cat.image ? (
                   <Image
-                    src={cat.image}
+                    src={getOptimizedCardImageUrl(cat.image)}
                     alt={cat.title}
                     fill
                     sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -442,7 +443,7 @@ export default function CategoriesModule({
                   {editingCategory.image ? (
                     <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#ded7cb] bg-white shrink-0">
                       <Image
-                        src={editingCategory.image}
+                        src={getOptimizedCardImageUrl(editingCategory.image)}
                         alt="Preview"
                         fill
                         className="object-cover"

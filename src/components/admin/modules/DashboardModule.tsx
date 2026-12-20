@@ -2,6 +2,7 @@
 import React from 'react'
 import Image from 'next/image'
 import { useStore } from '@/context/StoreContext'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   Package,
   Tag,
@@ -557,7 +558,7 @@ export default function DashboardModule({
                         {/* Prominent Product Thumbnail */}
                         <div className="relative w-12 h-14 rounded-xl overflow-hidden bg-white border border-[#ded7cb] shrink-0">
                           <Image
-                            src={primaryImage}
+                            src={getOptimizedCardImageUrl(primaryImage)}
                             alt={p.name}
                             fill
                             className="object-cover object-top group-hover:scale-105 transition-transform duration-300"

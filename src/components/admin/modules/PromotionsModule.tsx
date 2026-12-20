@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import Image from 'next/image'
 import { useStore } from '@/context/StoreContext'
 import { Promotion } from '@/types/store'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import { Plus, Trash2, Edit2, X } from 'lucide-react'
 
 export default function PromotionsModule() {
@@ -224,7 +225,7 @@ export default function PromotionsModule() {
                             className="relative w-10 h-12 rounded-lg overflow-hidden border border-[#ded7cb] bg-white shrink-0"
                           >
                             <Image
-                              src={img}
+                              src={getOptimizedCardImageUrl(img)}
                               alt="Sale product"
                               fill
                               className="object-cover"
@@ -399,7 +400,7 @@ export default function PromotionsModule() {
 
                             <div className="relative w-10 h-12 rounded-lg overflow-hidden bg-[#faf5ee] border border-[#ded7cb] shrink-0">
                               <Image
-                                src={primaryImage}
+                                src={getOptimizedCardImageUrl(primaryImage)}
                                 alt={p.name}
                                 fill
                                 className="object-cover"

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import Image from 'next/image'
 import { ArrowRight } from 'lucide-react'
 import { useStore } from '@/context/StoreContext'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 
 export default function CategoryGrid() {
   const { activeStore, selectCatalogFilter } = useStore()
@@ -72,7 +73,7 @@ export default function CategoryGrid() {
               {/* Mughal Arch Shaped Container */}
               <div className="relative overflow-hidden bg-[#e8d5b7] mughal-arch-clip aspect-[3/4] mb-2.5 shadow-sm group-hover:shadow-md transition-all duration-300">
                 <Image
-                  src={cat.image}
+                  src={getOptimizedCardImageUrl(cat.image)}
                   alt={cat.title}
                   fill
                   sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 16vw"

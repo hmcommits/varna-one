@@ -18,6 +18,7 @@ import {
 import { useCart } from '@/context/CartContext'
 import { useStore } from '@/context/StoreContext'
 import { DeliveryAddress, CartItem } from '@/types/store'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 
 const INDIAN_STATES = [
   'Andhra Pradesh',
@@ -491,7 +492,7 @@ export default function CheckoutView() {
                 <div key={item.id} className="flex items-center gap-3 text-xs">
                   <div className="relative w-12 h-14 rounded-xl overflow-hidden bg-[#f0ece4] shrink-0 border border-[#e8d5b7]">
                     <Image
-                      src={item.image}
+                      src={getOptimizedCardImageUrl(item.image)}
                       alt={item.name}
                       fill
                       sizes="48px"
@@ -830,7 +831,7 @@ export default function CheckoutView() {
                   <div key={item.id} className="flex gap-3 text-xs pb-3 border-b border-[#f0ece4] last:border-b-0">
                     <div className="relative w-14 h-18 rounded-xl overflow-hidden bg-[#f0ece4] shrink-0 border border-[#e8d5b7]">
                       <Image
-                        src={item.image}
+                        src={getOptimizedCardImageUrl(item.image)}
                         alt={item.name}
                         fill
                         sizes="56px"

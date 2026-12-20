@@ -3,6 +3,7 @@ import React, { useMemo } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   ShoppingBag,
   Trash2,
@@ -220,10 +221,10 @@ export default function CartView() {
                     {/* Thumbnail Image */}
                     <div className="relative w-full sm:w-28 sm:h-36 h-48 rounded-xl overflow-hidden bg-[#f3ede2] shrink-0 border border-[#e8d5b7]/60">
                       <Image
-                        src={
+                        src={getOptimizedCardImageUrl(
                           item.image ||
-                          'https://res.cloudinary.com/o6jv6xte/image/upload/v1793532655/varna_store/products/linen-shirt-terracotta.webp'
-                        }
+                            'https://res.cloudinary.com/o6jv6xte/image/upload/v1793532655/varna_store/products/linen-shirt-terracotta.webp'
+                        )}
                         alt={item.name}
                         fill
                         sizes="(max-width: 640px) 100vw, 120px"

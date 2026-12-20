@@ -5,6 +5,7 @@ import { HexColorPicker } from 'react-colorful'
 import { useStore } from '@/context/StoreContext'
 import { Product, ProductColor, CustomizationOption } from '@/types/store'
 import { areCategoriesMatching } from '@/lib/categoryUtils'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 import {
   Plus,
   Trash2,
@@ -1570,7 +1571,7 @@ export default function ProductsModule({
                           {/* Photo Thumbnail */}
                           <div className="relative w-full h-44 rounded-xl overflow-hidden bg-[#faf8f5] border border-[#ded7cb]">
                             <Image
-                              src={color.image}
+                              src={getOptimizedCardImageUrl(color.image)}
                               alt={color.name || 'Product photo'}
                               fill
                               className="object-cover object-top"
@@ -2406,7 +2407,7 @@ export default function ProductsModule({
                                     title={`Photo ${card.idx + 1}${card.imageLabel ? ` (${card.imageLabel})` : ''}`}
                                   >
                                     <Image
-                                      src={card.image}
+                                      src={getOptimizedCardImageUrl(card.image)}
                                       alt={group.name}
                                       fill
                                       className="object-cover object-top"
@@ -2492,7 +2493,7 @@ export default function ProductsModule({
                                 {/* Thumbnail */}
                                 <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-[#ded7cb] shrink-0">
                                   <Image
-                                    src={card.image}
+                                    src={getOptimizedCardImageUrl(card.image)}
                                     alt={card.name || 'Photo'}
                                     fill
                                     className="object-cover object-top"
@@ -3335,7 +3336,7 @@ export default function ProductsModule({
                         <div className="flex items-center gap-3">
                           <div className="relative w-12 h-14 rounded-xl overflow-hidden bg-[#faf5ee] border border-[#e8ded3] flex-shrink-0">
                             <Image
-                              src={primaryImage}
+                              src={getOptimizedCardImageUrl(primaryImage)}
                               alt={p.name}
                               fill
                               className="object-cover object-top"

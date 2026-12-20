@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Star, Scissors, Eye } from 'lucide-react'
 import { ProductColor, CustomizationConfig } from '@/types/store'
+import { getOptimizedCardImageUrl } from '@/lib/imageUrl'
 
 export interface ProductCardProps {
   id: string
@@ -163,7 +164,7 @@ export default function ProductCard({
       {/* Product Image Frame */}
       <div className="relative aspect-[3/4] bg-[#f0ece4] overflow-hidden pointer-events-none">
         <Image
-          src={displayImage}
+          src={getOptimizedCardImageUrl(displayImage)}
           alt={name}
           fill
           sizes={
