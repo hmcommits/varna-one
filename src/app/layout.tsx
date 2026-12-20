@@ -176,8 +176,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${playfair.variable} ${inter.variable} ${alexBrush.variable}`}>
       <head>
-        {/* Preconnect to Cloudinary CDN — saves 120-250ms on first image load */}
-        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="" />
+        {/* Preconnect to Cloudinary CDN so non-CORS <img> tags reuse the pre-warmed socket */}
+        <link rel="preconnect" href="https://res.cloudinary.com" />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
         {/* JSON-LD Structured Data for Google Rich Snippets */}
         <script
